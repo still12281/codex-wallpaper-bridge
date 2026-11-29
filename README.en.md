@@ -4,7 +4,7 @@
 
 **Static & animated wallpapers, Wallpaper Engine scenes, and glassmorphic UI theming for the Windows Codex desktop app**
 
-**Stable v0.5.0** · Windows 10 / 11 x64 · MIT License · [Download Setup.exe](https://github.com/still12281/codex-wallpaper-bridge/releases/download/v0.5.0/CodexWallpaperBridge-0.5.0-Setup.exe) · [Release Page](https://github.com/still12281/codex-wallpaper-bridge/releases/tag/v0.5.0) · [Changelog](CHANGELOG.md) · [简体中文](README.md)
+**Stable v0.5.0** · Windows 10 / 11 x64 · MIT License · [Download Setup.exe](https://github.com/still12281/codex-wallpaper-bridge/releases/download/v0.5.0/CodexWallpaperBridge-0.5.0-Setup.exe) · [Release Page](https://github.com/still12281/codex-wallpaper-bridge/releases/latest) · [Changelog](CHANGELOG.md) · [简体中文](README.md)
 
 [Screenshots](#screenshots) · [Features](#features) · [Installation](#installation) · [Quick Start](#quick-start) · [Configuration and Rendering](#configuration-and-rendering) · [Updates and Recovery](#updates-and-recovery) · [Documentation](#documentation)
 
@@ -140,7 +140,7 @@ Standard setup reuses or installs **PowerShell 7, Node.js 22+, WebWallGL, and th
 | Play & import local images / videos | Standard setup; enable **Image & video import** (`FFmpeg` / `ffprobe`) in setup for transcoding oversized media and generating thumbnails |
 | Browse Wallpaper Engine library / native capture | Steam Wallpaper Engine (launched at least once); enable **Wallpaper Engine native capture** (`uv` + Python 3.12) for original-engine capture |
 | Headless Chromium Web mode (experimental) | Local Chrome or Edge installation |
-| System music & audio spectrum sync | Stereo helper prepared during standard setup; enable manually in **特效与联动 → 系统音乐联动** |
+| System music & audio spectrum sync | Stereo helper prepared during standard setup; enable manually in **特效与联动 → 系统音乐联动** (*Effects & Media → System Media*) |
 
 For custom drive paths, CLI switches, shortcut restoration, and troubleshooting, see the **[Installation Guide](docs/INSTALL.zh-CN.md)** · [Security](SECURITY.md) · [Privacy](PRIVACY.md).
 
@@ -162,7 +162,7 @@ All everyday settings are saved directly in the panel without editing JSON files
 
 | Goal | Panel Location & Behavior |
 | --- | --- |
-| **Resolution & frame rate** | **画质与播放** (*Quality & Playback*): pick from 6 display tiers (2K up to `2560 / 30 FPS`, 4K at `3840×2160`) or expand **自定义播放规格与 WebGL 细节** (default `1280` wide, `24 FPS`) |
+| **Resolution & frame rate** | **画质与播放** (*Quality & Playback*): pick from 6 display tiers (2K up to `2560 / 30 FPS`, 4K at `3840×2160`) or expand **自定义播放规格与 WebGL 细节** (*Custom Playback & WebGL Details*, default `1280` wide, `24 FPS`) |
 | **Switch render engine** | **画质与播放 → 渲染方式** (*Render Mode*): choose WebGL GPU scene, native capture, native AMD H.264 hardware transport, or experimental Chromium Web |
 | **Readability & glass UI** | **外观与遮罩** (*Appearance & Shade*): adjust shade opacity, glass opacity & blur, background brightness, light/dark theme, font family, and font size |
 | **Native code/embed surfaces** | **适配与管理** (*Adaptation & Management*): preserve native backgrounds for code/terminal or embedded pages, or click **执行扫描** (*Run Scan*, **Ctrl+Alt+Shift+W**) |

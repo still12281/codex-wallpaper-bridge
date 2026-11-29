@@ -49,13 +49,13 @@
     },
     {
       "path": "README.en.md",
-      "utf8Bytes": 22445,
-      "sha256": "9eaf73f9db06ec1916abca94a47a538112a0f8d6b27665c7b04d652a54b8590b"
+      "utf8Bytes": 22513,
+      "sha256": "d2fa042d5cda3125e8094197860e55e835ab1bb1558fab8b2d93f35119691d5b"
     },
     {
       "path": "README.md",
-      "utf8Bytes": 20256,
-      "sha256": "dcd192166129c5381491ff20645ffb3cb219dbacbecdc5e8e440f7040b7eac54"
+      "utf8Bytes": 20252,
+      "sha256": "f45972d18012b7f88346196ffa172bdea9207bfc4b27591d30e6ad04fb27b100"
     },
     {
       "path": "README.zh-CN.md",

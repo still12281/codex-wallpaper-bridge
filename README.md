@@ -4,7 +4,7 @@
 
 **为 Windows 版 Codex 桌面客户端添加静态与动态壁纸、Wallpaper Engine 场景及界面毛玻璃主题**
 
-**正式版 v0.5.0** · Windows 10 / 11 x64 · MIT 许可 · [下载安装程序 Setup.exe](https://github.com/still12281/codex-wallpaper-bridge/releases/download/v0.5.0/CodexWallpaperBridge-0.5.0-Setup.exe) · [Release 页面](https://github.com/still12281/codex-wallpaper-bridge/releases/tag/v0.5.0) · [更新记录](CHANGELOG.md) · [English](README.en.md)
+**正式版 v0.5.0** · Windows 10 / 11 x64 · MIT 许可 · [下载安装程序 Setup.exe](https://github.com/still12281/codex-wallpaper-bridge/releases/download/v0.5.0/CodexWallpaperBridge-0.5.0-Setup.exe) · [Release 页面](https://github.com/still12281/codex-wallpaper-bridge/releases/latest) · [更新记录](CHANGELOG.md) · [English](README.en.md)
 
 [效果展示](#效果展示) · [核心能力](#核心能力) · [快速安装](#快速安装) · [首次使用](#首次使用) · [配置与渲染](#配置与渲染) · [更新与恢复](#更新与恢复) · [相关文档](#相关文档)
 
