@@ -65,6 +65,10 @@ export function paintShell(config){
  const footer='> .absolute.bottom-0 > [data-thread-scroll-footer]';
  const layoutMark='data-cwb-separated-scroll';
  const separated=thread+'['+layoutMark+']';
+ // Dot overlays its composer on a second, nested messaging root. Return the
+ // footer to the flex column so wrapped drafts and attachments size it natively.
+ const dotPane='.messaging-embedded > .workspace > .thread-pane';
+ const dotScroll=dotPane+' > .messaging-embedded:has(+ .conversation-footer) > .thread-pane > .conversation-viewport > [data-role="messages-scroll"]';
  // Native browser guests are portaled beside #root. A positive root z-index
  // would place its transparent pane above the guest and intercept mouse input.
  // Clipping belongs to the marked element, not every text/code descendant.
@@ -116,6 +120,9 @@ export function paintShell(config){
  ${sync.context?`[data-composer-rail-item].bg-surface-elevated-secondary,main .relative.w-fit.overflow-hidden.rounded-3xl>.bg-surface-elevated-secondary{background:var(--cwb-control-background)!important;color:${ink}!important;backdrop-filter:var(--cwb-control-filter)!important}`:''}
  ${sync.context?`main .overflow-hidden:has(>.group\\/turn-diff-header){background:var(--cwb-control-background)!important;backdrop-filter:var(--cwb-control-filter)!important}`:''}
  [data-thread-scroll-footer]{background-color:rgb(${shade})!important}
+ ${dotPane} > .messaging-embedded + .conversation-footer{position:relative!important;flex:none!important;bottom:auto!important}
+ ${dotScroll}{top:var(--messaging-header-inset,0px)!important;padding-top:0!important;--thread-sticky-header-top:0px;bottom:8px!important}
+ ${dotScroll} > .message-list + [aria-hidden="true"].shrink-0:last-child{height:0!important}
  ${separated}{height:calc(100% - max(0px, var(--thread-scroll-padding-bottom) - var(--spacing)*4))!important;scroll-padding-bottom:0!important}
  ${separated} > div > ${spacer}{height:0!important}
  ${separated} ${footer},${separated} ${footer} > [aria-hidden="true"]{background:transparent!important}

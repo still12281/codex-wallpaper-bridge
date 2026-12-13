@@ -94,6 +94,25 @@ try{
   }
   await c.evaluate('window.__cwbThemeGuard?.dispose();document.getElementById("codex-wallpaper-bridge-style")?.remove();window.__cwbLayout?.dispose();true');
  }
+ // Mirror the two nested Dot panes. The scroll port must end above the
+ // composer even after wrapping and must not scroll under the profile.
+ const dotLayout=await c.evaluate(`(()=>{
+  window.__codexWallpaperBridge={ready:true};
+  (${paintShell.toString()})({lightOverlay:.4});
+  const box=document.createElement('div');
+  box.className='messaging-embedded';
+  box.innerHTML='<div class="workspace"><div class="thread-pane" style="display:flex;flex-direction:column;height:560px;position:relative;--messaging-header-inset:112px"><div class="messaging-embedded" style="height:100%;min-height:0"><div class="thread-pane" style="height:100%"><div class="conversation-viewport" style="height:100%;position:relative"><div data-role="messages-scroll" style="position:absolute;inset:0;overflow:auto;padding-top:112px"><div class="message-list" style="height:1300px"></div><div class="shrink-0" aria-hidden="true" style="height:60px"></div></div></div></div></div><div class="conversation-footer" style="position:absolute;bottom:0"><div></div></div></div></div>';
+  document.body.append(box);
+  const footer=box.querySelector('.conversation-footer'),port=box.querySelector('[data-role]'),list=port.firstElementChild;
+  const rect=e=>e.getBoundingClientRect();
+  const samples=[60,164,48].map(height=>{
+   footer.firstChild.style.height=height+'px';
+   port.scrollTop=port.scrollHeight;
+   return [rect(port).top-rect(box).top,rect(footer).top-rect(port).bottom,rect(footer).top-rect(list).bottom,rect(footer).height];
+  });
+  box.remove();return samples;
+ })()`);
+ assert.deepEqual(dotLayout,[[112,8,8,60],[112,8,8,164],[112,8,8,48]]);
  const materialResults=[];
  await c.evaluate(`(()=>{const d=document.createElement('div');d.id='settings-fixture';d.innerHTML='<div role="dialog" class="settings-dialog"><div data-settings-panel><div class="group/settings"><div class="rounded-2xl border" id="account-card"></div></div></div></div><div class="group/settings"><div class="rounded-2xl border" id="legacy-settings-card"></div></div>';document.body.append(d);return true})()`);
  // Reproduce real composer + change-card structure, including the native /50
