@@ -48,6 +48,29 @@ Assert-Handoff (-not $choice.mainDeferred -and $choice.targets[0].targetId -eq '
 $errors=$null;$tokens=$null
 $ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '../windows/Start-CodexWallpaper.ps1'),[ref]$tokens,[ref]$errors)
 Assert-Handoff (-not $errors) 'Bootstrap syntax error'
+# Exercise the package fallback without starting a real client. Substitute
+# the OS checks and record the exact activation URL and follow-up page probe.
+$restoreBranch=$ast.Find({param($n) $n -is [Management.Automation.Language.IfStatementAst] -and $n.Clauses[0].Item1.Extent.Text -ceq '$restoreTarget'},$true)
+$restore=[scriptblock]::Create($restoreBranch.Extent.Text)
+& {
+  $restoreTarget='AAA1';$RestoreBinding=$null;$taskStatus=@{};$taskVerifiedRoot=@{HasExited=$false}
+  $taskNode='Invoke-FixtureProbe';$activationArgs=@('--cdp-port','9335');$activationScript='fixture.mjs'
+  $page=@{id=$restoreTarget;url='app://-/index.html';type='page'}
+  $events=[Collections.Generic.List[string]]::new()
+  function Confirm-TaskKnownEndpoint($Stage){$events.Add($Stage)}
+  function Get-DreamSkinCdpTargets($Port){$page}
+  function Start-DreamSkinCodex($Codex,$Arguments){$events.Add(($Arguments -join ' '));return 123}
+  function Invoke-FixtureProbe {$events.Add(($args -join ' '))}
+  & $restore
+  Assert-Handoff (($events -join ',') -ceq 'before-package-restore,codex://launch,fixture.mjs --cdp-port 9335 --main-target AAA1 --wait-visible --no-wait') 'Unverified or repeated restore'
+  foreach($failure in 'changed','exited'){
+    $events.Clear();$page.id=if($failure -eq 'changed'){'BAD'}else{$restoreTarget}
+    $taskVerifiedRoot.HasExited=$failure -eq 'exited'
+    $rejected=$false
+    try{& $restore}catch{$rejected=$true}
+    Assert-Handoff ($rejected -and $events.Count -eq 1) 'Stale client or page reached activation'
+  }
+}
 $mainTry=$ast.EndBlock.Statements|Where-Object {$_ -is [Management.Automation.Language.TryStatementAst] -and $_.CatchClauses.Count -gt 0}|Select-Object -Last 1
 $catchText=$mainTry.CatchClauses[0].Body.Extent.Text
 $scriptFile=Join-Path $root 'catch.ps1'

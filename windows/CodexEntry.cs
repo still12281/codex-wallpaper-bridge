@@ -30,9 +30,11 @@ internal static class CodexEntry {
   using(var reader=new StreamReader(stream))return new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string,object>>(reader.ReadToEnd());
  }
  static bool Starting(string root){try{var s=Read(root,"launch-status.json");string phase=Convert.ToString(s["phase"]);if(phase=="failed"||phase=="inspect-only"||phase=="background-rendered"||phase=="cdp-ready-background-not-yet-rendered")return false;double age=(DateTimeOffset.UtcNow-DateTimeOffset.Parse((string)s["updatedAt"])).TotalSeconds;if(age<0||age>150)return false;using(var p=Process.GetProcessById(Convert.ToInt32(s["helperPid"])))return !p.HasExited&&String.Equals(p.MainModule.FileName,FindPowerShell(),StringComparison.OrdinalIgnoreCase)&&p.StartTime.ToUniversalTime().ToString("o")==(string)s["helperStartedAtUtc"];}catch{return false;}}
- static bool TryWarm(string root,bool inspect,out string repair,bool visibleOnly=false){
-  repair=null;bool attempted=false,foregroundGranted=false;int foregroundGrantError=0,verifiedPid=0;long verifiedHandle=0;var clock=Stopwatch.StartNew();
-  string activationMode="inspection",bridgeWarning=null,restoreTransport=null;
+ // A binding on success requests wallpaper repair. On failure it restricts
+ // the bootstrap to restoring that exact running window, never a cold start.
+ static bool TryWarm(string root,bool inspect,out string binding,bool visibleOnly=false){
+  binding=null;bool attempted=false,foregroundGranted=false;int foregroundGrantError=0,verifiedPid=0;long verifiedHandle=0;var clock=Stopwatch.StartNew();
+  string activationMode="inspection",restoreTransport=null;
   int exitWaitBudgetMs=0;double exitCheckMs=0;
   double identityMs=0,restoreMs=0,foregroundMs=0,windowWaitMs=0;
   try{
@@ -47,6 +49,7 @@ internal static class CodexEntry {
     string mainTarget=(string)hint["mainTarget"];
     if(!System.Text.RegularExpressions.Regex.IsMatch(mainTarget??"","^[a-fA-F0-9]+$")||Convert.ToInt32(endpoint["sessionId"])!=p.SessionId)return false;
     verifiedPid=pid;verifiedHandle=handle;
+    string verifiedBinding=String.Format(System.Globalization.CultureInfo.InvariantCulture,"{0}:{1}:{2}:{3}:{4}:{5}:{6}",pid,ticks,handle,cookie,port,browser,mainTarget);
     identityMs=clock.Elapsed.TotalMilliseconds;
     if(!inspect){
      bool visible=WindowShown(handle);
@@ -59,10 +62,11 @@ internal static class CodexEntry {
       foregroundGranted=AllowSetForegroundWindow(pid);if(!foregroundGranted)foregroundGrantError=Marshal.GetLastWin32Error();
       var restoreClock=Stopwatch.StartNew();
       try{restoreTransport=ShowCurrentMain(root,port,browser,mainTarget);}
-      catch(Exception error){
+      catch(Exception){
        if(p.WaitForExit(250))return false;
-       if(!WallpaperClientWindow.Bound(handle,pid,cookie)||!WindowShown(handle))throw;
-       bridgeWarning=error.ToString();
+       if(!WallpaperClientWindow.Bound(handle,pid,cookie))throw;
+       // A visible frame alone cannot confirm that the renderer resumed.
+       binding=verifiedBinding;return false;
       }
       finally{restoreMs=restoreClock.Elapsed.TotalMilliseconds;}
      }
@@ -71,7 +75,7 @@ internal static class CodexEntry {
      foregroundMs=foregroundClock.Elapsed.TotalMilliseconds;
      // The native bridge already acknowledged the hidden page's restore.
      // Keep the existing exit-race fallback for a window merely found visible.
-     exitWaitBudgetMs=visible||bridgeWarning!=null?250:0;
+     exitWaitBudgetMs=visible?250:0;
      double beforeExitCheck=clock.Elapsed.TotalMilliseconds;
      if(p.WaitForExit(exitWaitBudgetMs))return false;
      exitCheckMs=clock.Elapsed.TotalMilliseconds-beforeExitCheck;
@@ -82,7 +86,8 @@ internal static class CodexEntry {
      }
      if(!WindowShown(handle)){
       if(visible)return false; // The window was withdrawn while accepting the click.
-      throw new IOException("Codex 主窗口尚未恢复显示；现有客户端已保留。");
+      if(!WallpaperClientWindow.Bound(handle,pid,cookie))throw new IOException("Codex 主窗口绑定已变化，已保留客户端。");
+      binding=verifiedBinding;return false;
      }
     }
     p.Refresh();if(p.HasExited)return false;
@@ -91,12 +96,11 @@ internal static class CodexEntry {
     try{var state=Read(root,"runtime-status.json");double age=(DateTimeOffset.UtcNow-DateTimeOffset.Parse((string)state["updatedAt"])).TotalSeconds;string phase=Convert.ToString(state["phase"]);needsRepair=age<0||age>12||Convert.ToString(state["browserId"])!=browser||Convert.ToInt32(state["cdpPort"])!=port||Array.IndexOf(new[]{"background-rendered","background-disabled","realtime-capture-active","realtime-capture-paused"},phase)<0;
      if(!needsRepair){using(var host=Process.GetProcessById(Convert.ToInt32(state["pid"])))needsRepair=host.HasExited||!String.Equals(host.ProcessName,"node",StringComparison.OrdinalIgnoreCase);}
     }catch{needsRepair=true;}
-    if(needsRepair)repair=String.Format(System.Globalization.CultureInfo.InvariantCulture,"{0}:{1}:{2}:{3}:{4}:{5}:{6}",pid,ticks,handle,cookie,port,browser,mainTarget);
+    if(needsRepair)binding=verifiedBinding;
     bool foreground=WallpaperClientWindow.Foreground(handle);
     var report=new System.Collections.Generic.Dictionary<string,object>{{"kind","native-existing-main-window"},{"activationMode",activationMode},{"activationResult",inspect?"inspected":foreground?"foreground":"restored-without-foreground"},{"foregroundPermissionGranted",foregroundGranted},{"foregroundPermissionError",foregroundGrantError},{"sameClient",true},{"rootPid",pid},{"handle",handle},{"inspectOnly",inspect},{"visible",WallpaperClientWindow.Visible(handle)},{"minimized",WallpaperClientWindow.Minimized(handle)},{"foreground",foreground},{"repairNeeded",needsRepair},{"exitWaitBudgetMs",exitWaitBudgetMs},{"exitCheckMs",exitCheckMs},{"elapsedMs",clock.Elapsed.TotalMilliseconds},{"checkedAt",DateTimeOffset.UtcNow.ToString("o")}};
     report["restoreTransport"]=restoreTransport;
     report["timingMs"]=new Dictionary<string,double>{{"identity",identityMs},{"nativeRestore",restoreMs},{"foreground",foregroundMs},{"windowWait",windowWaitMs}};
-    if(bridgeWarning!=null)report["bridgeWarning"]=bridgeWarning;
     try{File.WriteAllText(Path.Combine(root,inspect?"entry-warm-check.json":"activation-status.json"),new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(report));}catch{}
     return true;
    }
@@ -218,9 +222,10 @@ internal static class CodexEntry {
     using(var update=WallpaperCleanProcess.Start(updateInfo)){if(!update.WaitForExit(180000)){Environment.ExitCode=1;return;}Environment.ExitCode=update.ExitCode;}return;
    }
    if(inspectWarm){string repair;bool eligible=TryWarm(dataRoot,true,out repair);if(!eligible){File.WriteAllText(Path.Combine(dataRoot,"entry-warm-check.json"),"{\"eligible\":false,\"inspectOnly\":true}");Environment.ExitCode=2;}return;}
+   string restoreBinding=null;
    if(!inspect&&!recover){
    SetCurrentProcessExplicitAppUserModelID(WallpaperIdentity.AppId);
-   string repair;if(TryWarm(dataRoot,false,out repair)){if(repair!=null)WarmRepair(dataRoot,repair);return;}
+   if(TryWarm(dataRoot,false,out restoreBinding)){if(restoreBinding!=null)WarmRepair(dataRoot,restoreBinding);return;}
    // Every entry checks the currently registered package. The bootstrap reuses
    // a healthy client/host without loading the wallpaper a second time.
    }
@@ -228,7 +233,7 @@ internal static class CodexEntry {
    if(!File.Exists(script))throw new FileNotFoundException("Launcher source moved; rebuild the launcher.");
    var info=new ProcessStartInfo {
     FileName=FindPowerShell(),
-    Arguments="-NoProfile -NonInteractive -File \""+script+"\""+(inspect?" -InspectOnly":recover?" -AttachOnly":""),
+    Arguments="-NoProfile -NonInteractive -File \""+script+"\""+(inspect?" -InspectOnly":recover?" -AttachOnly":restoreBinding!=null?" -RestoreBinding "+restoreBinding:""),
     WorkingDirectory=Path.GetDirectoryName(script),UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden
    };
    info.EnvironmentVariables["CODEX_WALLPAPER_DATA_DIR"]=dataRoot;

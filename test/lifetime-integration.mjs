@@ -22,7 +22,9 @@ try{
  const version=await until(async()=>{const r=await fetch('http://127.0.0.1:'+port+'/json/version');return r.json()});connection=await connectCdp(version.webSocketDebuggerUrl);
  // Drop only one Bridge socket while the same browser and its other page
  // connections continue running. The proxy also lets the test observe retries.
+ let failures=0;
  proxy=createHttpServer(async(req,res)=>{
+  if(req.url==='/json/version'&&failures>0){failures--;res.writeHead(503);res.end();return;}
   try{
    const reply=await fetch('http://127.0.0.1:'+port+req.url);
    res.writeHead(reply.status,{'Content-Type':'application/json'});
@@ -42,16 +44,20 @@ try{
   });
  });
  await new Promise(resolve=>proxy.listen(0,'127.0.0.1',resolve));
- host=spawn(process.execPath,[path.resolve('src/video-cdp-host.mjs'),'--cdp-port',String(proxy.address().port),'--test-url',url],{env:{...process.env,CODEX_WALLPAPER_DATA_DIR:data},windowsHide:true,stdio:['ignore','ignore','pipe']});host.stderr.on('data',b=>errors+=b.toString());
+ host=spawn(process.execPath,[path.resolve('src/video-cdp-host.mjs'),'--cdp-port',String(proxy.address().port),'--browser-id',new URL(version.webSocketDebuggerUrl).pathname.split('/').at(-1),'--client-pid',String(browser.pid),'--test-url',url],{env:{...process.env,CODEX_WALLPAPER_DATA_DIR:data},windowsHide:true,stdio:['ignore','ignore','pipe']});host.stderr.on('data',b=>errors+=b.toString());
  await until(async()=>JSON.parse(await readFile(path.join(data,'runtime-status.json'),'utf8')).phase==='background-disabled');
  const second=await connection.call('Target.createTarget',{url,background:true});
  const observed=await until(async()=>{const s=JSON.parse(await readFile(path.join(data,'runtime-status.json'),'utf8'));return s.targets.length===2&&s.targets.every(t=>t.installed)&&s;});
  assert.ok(observed.targets.some(t=>t.targetId===second.targetId));assert.equal(new Set(observed.targets.map(t=>t.targetId)).size,2);
  const lifetimePath=new URL(version.webSocketDebuggerUrl).pathname;
  const [lifetime]=await until(async()=>{const sockets=[...tunnels].filter(t=>t.path===lifetimePath);return sockets.length===2&&sockets;});
+ failures=4;
  lifetime.client.destroy();
+ await until(async()=>JSON.parse(await readFile(path.join(data,'runtime-status.json'),'utf8')).phase==='browser-reconnecting');
  const recovered=await until(async()=>{const s=JSON.parse(await readFile(path.join(data,'runtime-status.json'),'utf8'));return s.browserRecovery?.state==='reconnected'&&s;});
  assert.equal(recovered.pid,observed.pid);assert.equal(recovered.browserId,observed.browserId);
+ assert.equal(recovered.browserRecovery.attempts,5);assert.equal(recovered.browserRecovery.error,undefined);
+ await until(async()=>JSON.parse(await readFile(path.join(data,'runtime-status.json'),'utf8')).phase==='background-disabled');
  assert.deepEqual(recovered.targets.map(t=>t.targetId).sort(),observed.targets.map(t=>t.targetId).sort());
  const exited=new Promise(resolve=>host.once('exit',(code,signal)=>resolve({code,signal})));
  await connection.call('Browser.close').catch(()=>{});

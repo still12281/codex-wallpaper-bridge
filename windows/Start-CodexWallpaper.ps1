@@ -1,10 +1,12 @@
 [CmdletBinding()]
-param([switch]$RestartCurrent,[switch]$WaitForClientExit,[switch]$InspectOnly,[string]$TaskName,[switch]$AfterUpdate,[switch]$AttachOnly,[string]$WarmBinding)
+param([switch]$RestartCurrent,[switch]$WaitForClientExit,[switch]$InspectOnly,[string]$TaskName,[switch]$AfterUpdate,[switch]$AttachOnly,[string]$WarmBinding,[string]$RestoreBinding)
 
 $ErrorActionPreference = 'Stop'
 if($AfterUpdate -and ($RestartCurrent -or $WaitForClientExit -or $TaskName)){throw 'Automatic update mode cannot close clients or wait for their lifetime'}
 if($AttachOnly -and ($RestartCurrent -or $WaitForClientExit -or $AfterUpdate -or $TaskName)){throw 'Attach-only recovery cannot close or launch clients'}
 if($WarmBinding -and -not $AttachOnly){throw 'A warm binding is only valid for attach-only recovery'}
+if($RestoreBinding -and ($AttachOnly -or $InspectOnly -or $RestartCurrent -or $WaitForClientExit -or $AfterUpdate -or $TaskName)){throw 'Window restore requires a standalone entry request'}
+$boundOnly=$AttachOnly -or $RestoreBinding
 $taskCodeRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'Runtime.ps1')
 . (Join-Path $PSScriptRoot 'CleanProcess.ps1')
@@ -96,11 +98,11 @@ function Wait-TaskIdentity([int]$Port,$ExpectedRoot,[int]$Seconds=25) {
 }
 
 function Confirm-TaskKnownEndpoint([string]$Stage,[switch]$AllowPendingPage) {
-  $endpointCodex=if($AttachOnly){$taskEndpoint.Codex}else{$taskCodex}
+  $endpointCodex=if($boundOnly){$taskEndpoint.Codex}else{$taskCodex}
   $result=Wait-WallpaperKnownRootEndpoint -Process $taskVerifiedRoot -Identity $taskIdentity -Port $taskPort -Codex $endpointCodex -HasRetainedHandle:$taskRootHandlePinned -AllowPendingPage:$AllowPendingPage
   $taskStatus.endpointRecheck=[ordered]@{stage=$Stage;attempts=$result.attempts;failure=$result.failure}
   if($result.identity){
-    if($AttachOnly){
+    if($boundOnly){
       if(-not @((Get-DreamSkinCdpTargets -Port $taskPort) | Where-Object {$_.id -ceq $taskEndpoint.MainTarget -and $_.url -ceq 'app://-/index.html'}).Count -or
         $taskVerifiedRoot.HasExited -or -not [WallpaperClientWindow]::Bound($taskEndpoint.Handle,$taskIdentity.RootProcessId,$taskEndpoint.Cookie)){
         throw '唤回的 Codex 主页面或窗口绑定已变化，已停止壁纸接入。'
@@ -130,8 +132,9 @@ try {
   $taskStatus.initialMainProcessIds=@($taskInitial | Where-Object IsMain | ForEach-Object Id)
   $taskStatus.startupCheck=Get-WallpaperStartupCheck -Root $taskRoot -Codex $taskCodex -Processes $taskInitial
   if($InspectOnly){$taskStatus.phase='inspect-only';$taskStatus.updatedAt=[DateTimeOffset]::UtcNow.ToString('o');$taskStatus | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $taskRoot 'entry-inspect-status.json') -Encoding utf8 -ErrorAction Stop;$taskStatus | ConvertTo-Json -Depth 8;exit 0}
-  $taskEndpoint=if($AttachOnly){Get-WallpaperWarmEndpoint -Root $taskRoot -ExpectedBinding $WarmBinding -RegisteredCodex $taskCodex}else{Select-WallpaperCdpEndpoint -Root $taskRoot -Codex $taskCodex}
+  $taskEndpoint=if($boundOnly){Get-WallpaperWarmEndpoint -Root $taskRoot -ExpectedBinding ($RestoreBinding ? $RestoreBinding : $WarmBinding) -RegisteredCodex $taskCodex}else{Select-WallpaperCdpEndpoint -Root $taskRoot -Codex $taskCodex}
   if(-not $taskEndpoint){throw '无法复核任务栏唤回的 Codex 窗口与本地连接，已保留客户端。'}
+  if($boundOnly -and -not $taskEndpoint.identity){throw '无法确认已绑定的客户端，已停止接入。'}
   $taskPort=[int]$taskEndpoint.port
   $taskStatus.cdpPort=$taskPort
   $taskStatus.endpointSelection=$taskEndpoint.reason
@@ -265,20 +268,40 @@ try {
     if(-not (Test-DreamSkinPathEqual -Left $taskStatus.rootExecutable -Right "$($taskCodex.Executable)")){throw '现有客户端与已注册包版本不同，保留现有客户端并停止跨版本激活。'}
     if(-not ('WallpaperClientWindow' -as [type])){Add-Type -Path (Join-Path $PSScriptRoot 'ClientWindow.cs')}
     [void][WallpaperClientWindow]::GrantForeground($taskStatus.debugRootPid)
-    $taskShowArguments=@('--show-current')
-    $taskActivationResult=& $taskNode (Join-Path $taskCodeRoot 'src/activate-client.mjs') --cdp-port $taskPort --browser-id $taskIdentity.BrowserId --no-wait @taskShowArguments
-    if($LASTEXITCODE -eq 2){
-      $taskStatus.reactivationPid=Start-DreamSkinCodex -Codex $taskCodex -Arguments @()
-      Start-Sleep -Milliseconds 500
-      $taskActivationResult=& $taskNode (Join-Path $taskCodeRoot 'src/activate-client.mjs') --cdp-port $taskPort --browser-id $taskIdentity.BrowserId @taskShowArguments
+    $activationScript=Join-Path $taskCodeRoot 'src/activate-client.mjs'
+    $activationArgs=@('--cdp-port',"$taskPort",'--browser-id',"$($taskIdentity.BrowserId)")
+    $restoreTarget=$null
+    if($RestoreBinding){
+      $restoreTarget=$taskEndpoint.MainTarget
+    }else{
+      $taskActivationResult=& $taskNode $activationScript @activationArgs --no-wait --show-current
+      if($LASTEXITCODE -eq 2){
+        $taskStatus.reactivationPid=Start-DreamSkinCodex -Codex $taskCodex -Arguments @()
+        Start-Sleep -Milliseconds 500
+        $taskActivationResult=& $taskNode $activationScript @activationArgs --show-current
+      }
+      if($LASTEXITCODE -eq 3){$restoreTarget=($taskActivationResult|ConvertFrom-Json).mainTarget}
+    }
+    if($restoreTarget){
+      # Recent clients no longer handle open-current-main-window. Deliver a
+      # navigation-free launch to the verified Store package only on a click.
+      Confirm-TaskKnownEndpoint 'before-package-restore'
+      if($restoreTarget -notmatch '^[a-f0-9]+$' -or -not @((Get-DreamSkinCdpTargets -Port $taskPort) | Where-Object {$_.id -ceq $restoreTarget -and $_.url -ceq 'app://-/index.html' -and $_.type -eq 'page'}).Count -or $taskVerifiedRoot.HasExited){throw '主页面已变化，已停止唤回。'}
+      if(-not $RestoreBinding -or -not [WallpaperClientWindow]::Visible($taskEndpoint.Handle) -or [WallpaperClientWindow]::Minimized($taskEndpoint.Handle)){
+        $taskStatus.reactivationPid=Start-DreamSkinCodex -Codex $taskCodex -Arguments @('codex://launch')
+      }
+      $taskActivationResult=& $taskNode $activationScript @activationArgs --main-target $restoreTarget --wait-visible --no-wait
     }
     if($LASTEXITCODE -ne 0){throw '未找到可唤回的 Codex 主页面，已有客户端已保留。'}
     # activate-client already verifies the exact app target and BrowserId; bind
     # its result back to the retained root without repeating CIM discovery.
     Confirm-TaskKnownEndpoint 'after-activation'
     $taskMain=$taskActivationResult|ConvertFrom-Json
+    if($restoreTarget -and ($taskMain.mainTarget -cne $restoreTarget -or $taskMain.nativeRestore.hidden -ne $false)){throw '未确认原页面恢复显示，已保留客户端。'}
+    if($restoreTarget){$taskStatus.restoreTransport=if($taskStatus.reactivationPid){'package-launch'}else{'delayed-visibility'}}
     $taskStatus.mainTargetId=$taskMain.mainTarget
-    $taskStatus.nativeActivation=& (Join-Path $PSScriptRoot 'Activate-ClientWindow.ps1') -Root $taskRoot -ClientId $taskStatus.debugRootPid -StartedAt $taskStatus.rootStartedAtUtc -Executable $taskStatus.rootExecutable -BrowserId $taskIdentity.BrowserId -MainTarget $taskMain.mainTarget -GeometryJson ($taskMain.geometry|ConvertTo-Json -Compress)
+    $boundWindow=if($RestoreBinding){$taskEndpoint}
+    $taskStatus.nativeActivation=& (Join-Path $PSScriptRoot 'Activate-ClientWindow.ps1') -Root $taskRoot -ClientId $taskStatus.debugRootPid -StartedAt $taskStatus.rootStartedAtUtc -Executable $taskStatus.rootExecutable -BrowserId $taskIdentity.BrowserId -MainTarget $taskMain.mainTarget -GeometryJson ($taskMain.geometry|ConvertTo-Json -Compress) -BoundWindow $boundWindow
     Assert-WallpaperClientAbsent @(Get-WallpaperCodexProcesses) $taskStatus.debugRootPid
     $taskStatus.existingMainWindowReopened=$true
   }
@@ -307,7 +330,7 @@ try {
     Save-TaskPhase 'wallpaper-host-endpoint-reverified'
   }
   if(-not $taskHostAlreadyRunning){
-    $taskHost=Start-WallpaperCleanProcess -FilePath $taskNode -ArgumentList @('--expose-gc','--max-old-space-size=64','--max-semi-space-size=4',(Join-Path $taskCodeRoot 'src/video-cdp-host.mjs'),'--cdp-port',"$taskPort",'--browser-id',"$($taskIdentity.BrowserId)") -Hidden -StandardOutput (Join-Path $taskRoot 'video-output.log') -StandardError (Join-Path $taskRoot 'video-error.log')
+    $taskHost=Start-WallpaperCleanProcess -FilePath $taskNode -ArgumentList @('--expose-gc','--max-old-space-size=64','--max-semi-space-size=4',(Join-Path $taskCodeRoot 'src/video-cdp-host.mjs'),'--cdp-port',"$taskPort",'--browser-id',"$($taskIdentity.BrowserId)",'--client-pid',"$($taskIdentity.RootProcessId)") -Hidden -StandardOutput (Join-Path $taskRoot 'video-output.log') -StandardError (Join-Path $taskRoot 'video-error.log')
     $taskStatus.hostPid=$taskHost.Id
   }
   else {$taskStatus.hostPid=[int]$taskHostState.pid}
@@ -344,7 +367,7 @@ try {
   }
   Save-TaskPhase $(if($taskRendered){'background-rendered'}else{'cdp-ready-background-not-yet-rendered'})
   if(-not $taskRendered){$taskOwnedRoot=$null;throw 'Codex 已打开，但壁纸首帧未就绪；客户端已保留，请检查壁纸宿主日志。'}
-  if(-not $AttachOnly){
+  if(-not $boundOnly){
     try{$taskStatus.shortcutChecks=@(Repair-WallpaperEntryShortcuts -Root $taskRoot -CodexAppId $taskCodex.AppUserModelId)}catch{$taskStatus.shortcutChecks=@([ordered]@{changed=$false;error=$_.Exception.Message})}
   }
   Save-TaskPhase 'background-rendered'

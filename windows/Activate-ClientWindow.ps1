@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$Root,[Parameter(Mandatory=$true)][int]$ClientId,[Parameter(Mandatory=$true)][string]$StartedAt,[Parameter(Mandatory=$true)][string]$Executable,[Parameter(Mandatory=$true)][string]$MainTarget,[Parameter(Mandatory=$true)][string]$GeometryJson,[string]$BrowserId,[switch]$InspectOnly,[switch]$RememberOnly)
+param([Parameter(Mandatory=$true)][string]$Root,[Parameter(Mandatory=$true)][int]$ClientId,[Parameter(Mandatory=$true)][string]$StartedAt,[Parameter(Mandatory=$true)][string]$Executable,[Parameter(Mandatory=$true)][string]$MainTarget,[Parameter(Mandatory=$true)][string]$GeometryJson,[string]$BrowserId,[switch]$InspectOnly,[switch]$RememberOnly,$BoundWindow)
 $ErrorActionPreference='Stop'
 if($MainTarget -notmatch '^[a-fA-F0-9]+$' -or $Executable -notmatch '\\WindowsApps\\OpenAI\.Codex_[^\\]+\\app\\ChatGPT\.exe$'){throw 'Unverified client activation identity'}
 $client=Get-Process -Id $ClientId -ErrorAction Stop
@@ -10,7 +10,13 @@ if(-not ('WallpaperClientWindow' -as [type])){Add-Type -Path (Join-Path $PSScrip
 $geometry=$GeometryJson|ConvertFrom-Json
 foreach($field in @('x','y','width','height','dpr')){if($null -eq $geometry.$field -or -not [double]::IsFinite([double]$geometry.$field)){throw 'Invalid main window geometry'}}
 if($geometry.width -le 0 -or $geometry.height -le 0 -or $geometry.dpr -le 0){throw 'Main window geometry is unavailable'}
-$handle=[WallpaperClientWindow]::Find($ClientId,0,$geometry.x,$geometry.y,$geometry.width,$geometry.height,$geometry.dpr)
+if($BoundWindow){
+ $handle=[long]$BoundWindow.Handle
+ $cookie=[long]$BoundWindow.Cookie
+ if($BoundWindow.MainTarget -cne $MainTarget -or -not [WallpaperClientWindow]::Bound($handle,$ClientId,$cookie)){throw 'Main window binding changed before activation'}
+}else{
+ $handle=[WallpaperClientWindow]::Find($ClientId,0,$geometry.x,$geometry.y,$geometry.width,$geometry.height,$geometry.dpr)
+}
 if(-not $InspectOnly -and -not $RememberOnly){
  [WallpaperClientWindow]::Activate($handle,$ClientId,$Executable,$ticks,$cookie)
  $deadline=[DateTimeOffset]::UtcNow.AddSeconds(1)
@@ -18,7 +24,7 @@ if(-not $InspectOnly -and -not $RememberOnly){
  if(-not [WallpaperClientWindow]::Visible($handle) -or [WallpaperClientWindow]::Minimized($handle)){throw 'Codex main window did not restore; client preserved'}
  if(-not [WallpaperClientWindow]::Foreground($handle)){throw 'Codex restored but Windows did not grant foreground focus; client preserved'}
 }
-if(-not $InspectOnly){
+if(-not $InspectOnly -and -not $BoundWindow){
  $verifiedBrowser=[guid]::Empty;if(-not [guid]::TryParse($BrowserId,[ref]$verifiedBrowser)){throw 'Missing verified browser identity for main window binding'}
  $cookie=[WallpaperClientWindow]::Bind($handle,$ClientId)
  $next=Join-Path $Root ('main-window-'+[guid]::NewGuid().ToString('N')+'.next')

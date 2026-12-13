@@ -5,8 +5,9 @@ const args=process.argv.slice(2);
 const value=key=>args.includes(key)?args[args.indexOf(key)+1]:undefined;
 const port=Number(value('--cdp-port')),browserId=value('--browser-id');
 const boundTarget=value('--main-target'),showBound=args.includes('--show-bound');
+const waitVisible=args.includes('--wait-visible');
 if(!Number.isInteger(port)||port<1024||port>65535||!/^[a-f0-9-]+$/i.test(browserId||''))throw Error('Invalid verified activation identity');
-if((showBound||args.includes('--main-target'))&&!/^[a-f0-9]+$/i.test(boundTarget||''))throw Error('Invalid bound main target');
+if((showBound||waitVisible||args.includes('--main-target'))&&!/^[a-f0-9]+$/i.test(boundTarget||''))throw Error('Invalid bound main target');
 
 const base='http://127.0.0.1:'+port,socket='ws://127.0.0.1:'+port+'/devtools/';
 const mainUrl='app://-/index.html',sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -35,10 +36,23 @@ if(!target){
 }else{
  const c=await connectCdp(target.webSocketDebuggerUrl);
  try{
-  let nativeRestore,geometry;
-  if(showBound||args.includes('--show-current')){
+  let nativeRestore,geometry,needsActivation=false;
+  if(waitVisible){
+   // A registered launch request can finish asynchronously. Do not replay
+   // the old message or navigate the view while waiting for the same page.
+   const deadline=performance.now()+4000;
+   for(;;){
+    const visible=await c.evaluate("location.href==='app://-/index.html'&&!document.hidden");
+    if(visible===true)break;
+    if(performance.now()>=deadline)throw Error('Codex main view remained hidden after package activation');
+    await sleep(100);
+   }
+   nativeRestore={transport:'package-launch',hidden:false};
+  }else if(showBound||args.includes('--show-current')){
    const restored=await c.call('Runtime.evaluate',{expression:`(async()=>{
-    if(location.href!=='app://-/index.html'||typeof window.electronBridge?.sendMessageFromView!=='function')throw Error('Codex native window bridge is unavailable');
+    if(location.href!=='app://-/index.html')throw Error('Codex main view changed');
+    if(!document.hidden)return {bridgeUsed:false,hidden:false,focused:document.hasFocus()};
+    if(typeof window.electronBridge?.sendMessageFromView!=='function')throw Error('Codex native window bridge is unavailable');
     await window.electronBridge.sendMessageFromView({type:'open-current-main-window',stealFocus:true});
     if(document.hidden)await new Promise(resolve=>{
      let timer;
@@ -49,15 +63,21 @@ if(!target){
     if(document.hidden)throw Error('Codex main view remained hidden after native restore');
     return {bridgeUsed:true,hidden:document.hidden,focused:document.hasFocus()};
    })()`,awaitPromise:true,returnByValue:true},undefined,2000);
-   if(restored.exceptionDetails)throw Error(restored.exceptionDetails.exception?.description||restored.exceptionDetails.text);
+   if(restored.exceptionDetails){
+    if(showBound)throw Error(restored.exceptionDetails.exception?.description||restored.exceptionDetails.text);
+    needsActivation=true;
+   }
    nativeRestore=restored.result?.value;
   }
-  if(!showBound){
+  if(!showBound&&!needsActivation){
    const result=await c.call('Runtime.evaluate',{expression:'({x:screenX,y:screenY,width:outerWidth,height:outerHeight,dpr:devicePixelRatio})',returnByValue:true},undefined,1500);
    if(result.exceptionDetails)throw Error('Codex main window geometry is unavailable');
    geometry=result.result?.value;
   }
   await verify();
-  console.log(JSON.stringify({mainTarget:target.id,existingBrowser:true,geometry,nativeRestore}));
+  if(needsActivation){
+   console.log(JSON.stringify({mainTarget:target.id,needsActivation:true}));
+   process.exitCode=3;
+  }else console.log(JSON.stringify({mainTarget:target.id,existingBrowser:true,geometry,nativeRestore}));
  }finally{c.close();}
 }

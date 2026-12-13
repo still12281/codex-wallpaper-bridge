@@ -244,8 +244,8 @@
     },
     {
       "path": "docs/TASKBAR-REOPEN-20261028.zh-CN.md",
-      "utf8Bytes": 2475,
-      "sha256": "ef3be28c5026678e60418c888734df8e3442bc2ede8c4499e37d68d9347d4116"
+      "utf8Bytes": 2792,
+      "sha256": "ef66ca33d0618e6b692ce02cc598360578becd0a024a1cb357b9650543476dff"
     },
     {
       "path": "docs/TERMINAL-SYNC-20261029.zh-CN.md",
@@ -353,8 +353,8 @@
     },
     {
       "path": "src/activate-client.mjs",
-      "utf8Bytes": 3435,
-      "sha256": "97745d2928aba0a4790fa1c6512a99d35dc2f90ed15b07408dcb95e0f0932191"
+      "utf8Bytes": 4404,
+      "sha256": "e5172286214482e539fab699da81247849cc94305e99cd9b848e999bb9270124"
     },
     {
       "path": "src/appearance-model.mjs",
@@ -523,8 +523,8 @@
     },
     {
       "path": "src/video-cdp-host.mjs",
-      "utf8Bytes": 58961,
-      "sha256": "afcf987aa2e08e6dd14e696f600b8d0f66541b07a4fdba0b94a445064ca4b674"
+      "utf8Bytes": 59914,
+      "sha256": "cb12561cd8e997d9c8bfa86a8764f525241b01eb5f82ae3210795f22c5f2ad6e"
     },
     {
       "path": "src/wallpaper-actions.mjs",
@@ -553,8 +553,8 @@
     },
     {
       "path": "src/wallpaper-style.mjs",
-      "utf8Bytes": 31023,
-      "sha256": "ca449273fe7b8699b9e87b4890f20f6a3dc7d0fb4da910f902c6947a57adafd2"
+      "utf8Bytes": 31512,
+      "sha256": "d85ebb29bb00a04c48603deace1809857f703f35d957a5e3870c8d11b45062b8"
     },
     {
       "path": "src/wallpaper-widgets.mjs",
@@ -578,8 +578,8 @@
     },
     {
       "path": "test/activate-client.test.mjs",
-      "utf8Bytes": 4491,
-      "sha256": "346d9fa2cf7c7af71ee11a1b413d011ce145576cfed3e14cbf4473656d9fbc65"
+      "utf8Bytes": 5199,
+      "sha256": "607ea286c6ecb97b493445e81816f75c9ec2d842277cf13bff967b4e2e08a435"
     },
     {
       "path": "test/appearance.test.mjs",
@@ -688,8 +688,8 @@
     },
     {
       "path": "test/entry-window-dispatch.ps1",
-      "utf8Bytes": 10109,
-      "sha256": "e9ae475c0c5f84004ca63c2f281265a5d5f7c0182f59dd91463b2346b358cd97"
+      "utf8Bytes": 11140,
+      "sha256": "1bacfc0ab949b41878e2e9217ad313d2ffb57183d9341585e187ec6ef5f36c95"
     },
     {
       "path": "test/fixtures/activate-codex.ps1",
@@ -698,8 +698,8 @@
     },
     {
       "path": "test/fixtures/launcher-cdp.mjs",
-      "utf8Bytes": 2448,
-      "sha256": "43d30332b3ba92d19cded9f910a4012a115c40e50a4b8c899207eea81f78423a"
+      "utf8Bytes": 2524,
+      "sha256": "09ae0336493237578ebb25d85dc1f3a12e673da58dbc7a7c9f8eb78d153b1c06"
     },
     {
       "path": "test/fixtures/quiet-audio.mjs",
@@ -718,8 +718,8 @@
     },
     {
       "path": "test/host-handoff.ps1",
-      "utf8Bytes": 6654,
-      "sha256": "715f270b95751ceb8df67041e798e6346612a69b6e3e8839b5aec8a26196600a"
+      "utf8Bytes": 8178,
+      "sha256": "923b5021461ba3ac1477ef4556d8253287ccca034fe47d3399bc9af4ab122705"
     },
     {
       "path": "test/import-cancellation.test.mjs",
@@ -788,8 +788,8 @@
     },
     {
       "path": "test/lifetime-integration.mjs",
-      "utf8Bytes": 5837,
-      "sha256": "92ff272a9b5e953dfa2d85980347016dbff373e4c1e02c8c84ddf817d33afdf0"
+      "utf8Bytes": 6439,
+      "sha256": "2c928dd705661ae860413b887f19aa317be640ca5189ec95524c7fba33061e28"
     },
     {
       "path": "test/login-startup.ps1",
@@ -953,8 +953,8 @@
     },
     {
       "path": "test/theme-contrast-integration.mjs",
-      "utf8Bytes": 28172,
-      "sha256": "973d8411ebb872830e7f08383d8d2e1c747b30f45001a89aac0dde3d4327ddf8"
+      "utf8Bytes": 29335,
+      "sha256": "8d160c9efc2c62129fa7c889543a888838f46e853a4a27e86abf5e4f3994f2f4"
     },
     {
       "path": "test/uninstall-shortcuts.ps1",
@@ -1148,8 +1148,8 @@
     },
     {
       "path": "windows/Activate-ClientWindow.ps1",
-      "utf8Bytes": 3166,
-      "sha256": "bf3955e6751eb683cacec565a576148097f0894f152a930726f7d5e67f74ac71"
+      "utf8Bytes": 3468,
+      "sha256": "4f20532475035f8f3ead8b9330ad1b74c77e6e2212a030805ae00b8d10119bca"
     },
     {
       "path": "windows/AfterUpdateReconnect.ps1",
@@ -1183,8 +1183,8 @@
     },
     {
       "path": "windows/CodexEntry.cs",
-      "utf8Bytes": 23593,
-      "sha256": "258b51cbee5ede821ebd570b4a656fdb23699c8d40b46fd02ac45c2d013cd9b5"
+      "utf8Bytes": 23923,
+      "sha256": "33475b4863caa251f676a38cd5a3dde73e49e66451e4cae676fa89ce173d8d69"
     },
     {
       "path": "windows/FastTcp.ps1",
@@ -1278,8 +1278,8 @@
     },
     {
       "path": "windows/Start-CodexWallpaper.ps1",
-      "utf8Bytes": 26910,
-      "sha256": "6563f537acf5a85b90235ba2837c34a8624bb9daec891d265d22ec10000b5783"
+      "utf8Bytes": 28870,
+      "sha256": "4b6af97991f86e95748995cbb380cfdaaec1a1042159fa2a33d0b7cfe25276d1"
     },
     {
       "path": "windows/Start-ExternalApp.ps1",

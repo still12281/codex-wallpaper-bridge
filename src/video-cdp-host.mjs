@@ -42,6 +42,9 @@ if(arg<0||!Number.isInteger(port)||port<1024||port>65535)throw Error('Expected -
 const browserArg=process.argv.indexOf('--browser-id');
 const expectedBrowser=browserArg<0?null:process.argv[browserArg+1];
 if(browserArg>=0&&!/^[A-Za-z0-9-]+$/.test(expectedBrowser||''))throw Error('Expected --browser-id');
+const clientArg=process.argv.indexOf('--client-pid');
+const clientPid=clientArg<0?null:Number(process.argv[clientArg+1]);
+if(clientArg>=0&&(!expectedBrowser||!Number.isSafeInteger(clientPid)||clientPid<=0))throw Error('Expected verified --client-pid and --browser-id');
 const testArg=process.argv.indexOf('--test-url');const appUrl=testArg>=0?process.argv[testArg+1]:'app://-/index.html';
 const sourceFiles=['video-cdp-host.mjs','wallpaper-style.mjs','automatic-surfaces.mjs','upstream-adapters.mjs','wallpaper-panel.mjs','wallpaper-widgets.mjs','appearance-model.mjs','webwallgl-player.mjs','webwallgl-runtime.mjs','freeze-frame.mjs','media-power.mjs','system-media.mjs'];
 const readBuild=async()=>Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,createHash('sha256').update(await readFile(path.join(codeRoot,file))).digest('hex')])));
@@ -86,6 +89,7 @@ const targetReady=t=>t.installed&&(t.ready||t.disabled)&&(t.mode!=='realtime'||t
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const statusWriter=createRuntimeStatusWriter(root,{onFailure:detail=>console.error('Wallpaper runtime snapshot: '+detail)});
 const save=()=>{
+ if(!stopped&&status.browserRecovery?.state==='reconnecting')status.phase='browser-reconnecting';
  status.mediaPower=mediaPower?.snapshot()??null;status.memory=process.memoryUsage();status.updatedAt=new Date().toISOString();
  if(statusWriter.retries)status.statusWriteRetries=statusWriter.retries;
  if(statusWriter.failures)status.statusWriteFailures=statusWriter.failures;
@@ -434,6 +438,7 @@ async function tick(){
     c.failures=0;c.retryAt=0;c.reportedMissingError=false;delete status.error;
    }catch(error){c.installed=false;if(error.code==='CWB_SELECTION_SUPERSEDED'){c.retryAt=0;Object.assign(targetState,{phase:'selection-superseded'});continue;}if(error.code==='CWB_MEDIA_MISSING'){try{const hasControls=await c.evaluate('!!document.getElementById("codex-wallpaper-controls")');if(!hasControls){const {installPanel}=await import('./wallpaper-panel.mjs?v='+(await stat(path.join(codeRoot,'wallpaper-panel.mjs'))).mtimeMs);await c.evaluate('('+installPanel.toString()+')('+JSON.stringify(settings)+','+JSON.stringify(c.token)+')');}if(!c.reportedMissingError){c.reportedMissingError=true;await c.evaluate('document.getElementById("codex-wallpaper-controls")?.__cwbRuntimeError?.('+JSON.stringify(error.message)+',"壁纸原文件不可用",false);true');}}catch{}}c.failures=(c.failures||0)+1;c.retryAt=Date.now()+Math.min(30000,1000*2**Math.min(c.failures-1,5));c.lastError=error.message;Object.assign(targetState,{phase:'background-retrying',error:error.message,retryAt:new Date(c.retryAt).toISOString()});}
   }
+  delete status.syncError;
   await publishTargets(observations);
  }catch(error){const ready=status.targets.find(targetReady);status.phase=ready?.phase||'waiting-for-cdp';if(ready)status.syncError=error.message;else status.error=error.message;void save()}
  finally{busy=false}
@@ -482,20 +487,30 @@ async function recoverBrowser(){
  const recovery=status.browserRecovery={state:'reconnecting',attempts:0,startedAt:new Date().toISOString()};
  void save();
  try{
-  for(const wait of [100,300,650,1000]){
+  // During Windows standby the loopback endpoint can be frozen while the
+  // original app is still alive. Only extend retries for that launcher PID.
+  // Signal 0 probes existence. A PID alone never authorizes a connection.
+  const waits=[100,300,650,1000];
+  if(clientPid)waits.push(...Array(24).fill(3000));
+  for(const wait of waits){
    await sleep(wait);if(stopped)return;
+   if(clientPid){
+    try{process.kill(clientPid,0);}
+    catch(error){if(error.code==='ESRCH'){recovery.state='client-exited';await stop('browser-disconnected');return;}}
+   }
    recovery.attempts++;
    try{
-    const reply=await fetch(versionUrl,{signal:AbortSignal.timeout(600),redirect:'error'});
+    const timeout=recovery.attempts>4?2000:600;
+    const reply=await fetch(versionUrl,{signal:AbortSignal.timeout(timeout),redirect:'error'});
     if(!reply.ok)throw Error('HTTP '+reply.status);
     if((await reply.json()).webSocketDebuggerUrl!==version.webSocketDebuggerUrl){await stop('browser-replaced');return;}
-    const client=await connectCdp(version.webSocketDebuggerUrl,{timeoutMs:650});
+    const client=await connectCdp(version.webSocketDebuggerUrl,{timeoutMs:Math.max(650,timeout)});
     if(stopped){client.close();return;}
     browserLifetime=client;await watchBrowser(client);
     if(client.ws.readyState!==1)continue;
     recovery.state='reconnected';recovery.finishedAt=new Date().toISOString();delete recovery.error;
     requestTargetTick();void save();return;
-   }catch(error){recovery.error=error.message;}
+   }catch(error){recovery.error=error.message;void save();}
   }
   recovery.state='failed';await stop('browser-disconnected');
  }finally{browserRecovering=false;}

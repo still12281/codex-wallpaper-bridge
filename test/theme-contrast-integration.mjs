@@ -50,6 +50,12 @@ try{
  browser=spawn(chrome,['--headless=new','--no-first-run','--disable-extensions','--remote-debugging-address=127.0.0.1','--remote-debugging-port='+port,'--user-data-dir='+path.join(root,'profile'),url],{windowsHide:true,stdio:'ignore'});
  const t=await until(async()=>(await(await fetch('http://127.0.0.1:'+port+'/json/list')).json()).find(t=>t.url===url));c=await connectCdp(t.webSocketDebuggerUrl);
  await until(()=>c.evaluate('document.readyState==="complete"&&!!document.getElementById("solid")'));
+ await c.evaluate(`(()=>{
+  const list=document.createElement('div');list.className='message-list';
+  list.innerHTML='<div class="message-row" data-dot-message="true"><div class="message-bubble-surface"><div class="message-bubble" id="incoming">Reply</div></div></div><div class="message-row self"><div class="message-bubble-surface"><div class="message-bubble" id="outgoing">Question</div></div></div>';
+  const unrelated=list.cloneNode(true);unrelated.firstElementChild.remove();unrelated.querySelector('.message-bubble').id='unrelated';
+  document.body.append(list,unrelated);return true;
+ })()`);
  for(const dark of [true,false]){
   const palette=dark?{r:20,g:22,b:28,dark}:{r:240,g:242,b:246,dark};
   await c.evaluate('delete window.__codexWallpaperBridge;true');
@@ -76,6 +82,14 @@ try{
    assert.equal(sample.semantic.bg,'rgb(186, 38, 35)');assert.equal(sample.accent.bg,'rgb(40, 102, 206)');assert.equal(sample.accent.color,'rgb(255, 255, 255)');
    if(phase!=='startup')assert(await c.evaluate('!window.__cwbStartupAppearance'),'Startup sheet survived handoff');
    if(phase!=='startup')assert.equal(await c.evaluate('getComputedStyle(document.documentElement).backgroundColor'),'rgba(0, 0, 0, 0)');
+   if(phase!=='startup'){
+    const [incoming,outgoing,other]=await c.evaluate(`['incoming','outgoing','unrelated'].map(id=>{const s=getComputedStyle(document.getElementById(id));return [s.color,s.backgroundColor]})`);
+    for(const [fg,bg] of [incoming,outgoing])for(const pixel of [0,255]){
+     const surface=composite(rgb(bg),composite([...shade,.4],Array(3).fill(pixel)));
+     assert(ratio(rgb(fg),surface)>=4.5,'Dot text contrast on '+pixel+' wallpaper');
+    }
+    assert.notEqual(incoming[1],outgoing[1]);assert.equal(other[1],'rgba(0, 0, 0, 0)');
+   }
    results.push({dark,phase,contrast:'>=4.5:1'});
   }
   await c.evaluate('window.__cwbThemeGuard?.dispose();document.getElementById("codex-wallpaper-bridge-style")?.remove();window.__cwbLayout?.dispose();true');

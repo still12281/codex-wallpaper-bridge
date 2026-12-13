@@ -133,6 +133,19 @@ try{
       $direct=Get-Content -LiteralPath (Join-Path $root 'activation-status.json') -Raw|ConvertFrom-Json
       if($direct.restoreTransport -ne 'direct-browser-cdp' -or $direct.repairNeeded -or [IO.File]::ReadAllText($entryInfo.Environment['CWB_FIXTURE_SHOWN_MARKER']) -ne 'direct'){throw 'Direct restore did not dispatch via the verified browser socket'}
       Write-Output ('PASS: direct browser CDP {0:F1} ms; fixture entry {1:F1} ms.' -f $direct.timingMs.nativeRestore,$direct.elapsedMs)
+      # Simulate an acknowledged but ignored legacy display message. The
+      # fixture bootstrap only records the binding, never activates an app.
+      [IO.File]::WriteAllText(($socketReady+'.hidden'),'yes')
+      $entryInfo.Environment['CWB_FIXTURE_SHOWN_MARKER']=Join-Path $root 'still-hidden'
+      [IO.File]::WriteAllText((Join-Path $helperRoot 'windows/start.ps1'),@'
+param([string]$RestoreBinding)
+[IO.File]::WriteAllText((Join-Path $PSScriptRoot '../restore-binding'),$RestoreBinding)
+@{helperPid=$PID;phase='background-rendered'}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $PSScriptRoot '../../launch-status.json')
+'@)
+      Invoke-FixtureEntry
+      $expected=@($fakeRoot.Id,$fakeRoot.StartTime.ToUniversalTime().Ticks,123,456,$endpoint.port,$browser,'A11') -join ':'
+      if([IO.File]::ReadAllText((Join-Path $helperRoot 'restore-binding')) -cne $expected){throw 'Window restore lost the original binding'}
+      Write-Output 'PASS: ignored display message falls back with the exact original window binding.'
     }finally{
       if(-not $socketFixture.HasExited){$socketFixture.Kill()}
       $socketFixture.Dispose()
