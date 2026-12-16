@@ -19,7 +19,7 @@ test('deleting a grouped wallpaper removes its versions and stale references whi
  const root=await mkdtemp(path.join(os.tmpdir(),'cwb-group-delete-'));await mkdir(path.join(root,'media'));const shared='media/shared.png',external=path.join(root,'original.png');await writeFile(path.join(root,shared),'shared');await writeFile(external,'original');
  const settings=defaultSettings();settings.library=[{id:'video',workshopId:'12345',file:shared,sourcePath:external},{id:'gpu',workshopId:'12345',mode:'webwallgl'},{id:'other',file:shared}];settings.selectedId='gpu';settings.realtimeFallbackId='video';settings.rotation.ids=['video','other'];let applies=0;
  await createActions(root,settings,async()=>applies++)({}, {action:'delete',selectedId:'gpu',allVersions:true});
- assert.equal(applies,1);assert.deepEqual(settings.library.map(e=>e.id),['other']);assert.equal(settings.selectedId,'other');assert.equal(settings.realtimeFallbackId,undefined);assert.deepEqual(settings.rotation.ids,['other']);await access(external);await access(path.join(root,shared));
+ assert.equal(applies,1);assert.deepEqual(settings.library.map(e=>e.id),['other']);assert.equal(settings.selectedId,'other');assert.equal(settings.realtimeFallbackId,'other');assert.deepEqual(settings.rotation.ids,['other']);await access(external);await access(path.join(root,shared));
 });
 
 test('a superseded choice restores selection metadata without remounting the old wallpaper',async()=>{

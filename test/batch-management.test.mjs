@@ -156,7 +156,7 @@ test('delete-batch and delete-all remove managed files, preserve external source
  assert.equal(applies,1);
  // Must fall back to non-realtime Epsilon rather than adjacent realtime Delta.
  assert.equal(settings.selectedId,'d');
- assert.equal(settings.realtimeFallbackId,undefined);
+ assert.equal(settings.realtimeFallbackId,'d');
  assert.deepEqual(settings.rotation.ids,['d']);
  assert.deepEqual(settings.library.map(e=>e.id),['rt','d']);
  assert.deepEqual((await readdir(mediaDir)).sort(),['d.png']);

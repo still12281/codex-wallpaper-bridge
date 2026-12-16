@@ -413,8 +413,8 @@
     },
     {
       "path": "src/feature-panel.mjs",
-      "utf8Bytes": 71178,
-      "sha256": "0ea81bb5b58444cecba46eb3c45bd9f40511080ff4aff592f5045c2a9a432c1a"
+      "utf8Bytes": 73846,
+      "sha256": "2607d9609336e5b0819fb3cd9206dd754827ee591b73b9f5988faf29457bce49"
     },
     {
       "path": "src/freeze-frame.mjs",
@@ -423,8 +423,8 @@
     },
     {
       "path": "src/import-jobs.mjs",
-      "utf8Bytes": 2272,
-      "sha256": "d411c0983a4538e92c35193bc74e90170c7b602f5c4f4a5b475d1df4ea8ce7c1"
+      "utf8Bytes": 2289,
+      "sha256": "c36f3ccf68b72af751e9f055409ddff5466fca802b0f97508cb3f12f4921b174"
     },
     {
       "path": "src/library-model.mjs",
@@ -433,8 +433,8 @@
     },
     {
       "path": "src/library-preview.mjs",
-      "utf8Bytes": 4994,
-      "sha256": "267c539c61ba9ba724d097a3d0196f5b1cd3fff9ea17a0ac16fcaf592c3b38d4"
+      "utf8Bytes": 5263,
+      "sha256": "e5bc3855ebecdb4f10f1f4322ffe6658f9c3cc42312cc0991fd3f6c1b1305250"
     },
     {
       "path": "src/media-converter.mjs",
@@ -443,8 +443,8 @@
     },
     {
       "path": "src/media-file-source.mjs",
-      "utf8Bytes": 5388,
-      "sha256": "173264c2ca2d5b34943c742ef2e191330d8f197ff7a16949aa238cc1f3df1b1b"
+      "utf8Bytes": 5773,
+      "sha256": "9b50c829827dc038f88bfddc880ee61631c3e8e702dcfdea8f49314ff80dda5d"
     },
     {
       "path": "src/media-power.mjs",
@@ -457,14 +457,19 @@
       "sha256": "477e285c597d2a2e7aea986f4a1218a392959bd7c93e6b7f8ab784f49ae57ade"
     },
     {
+      "path": "src/media-relocation.mjs",
+      "utf8Bytes": 3935,
+      "sha256": "b1f02f8545cc4db3a32b1b17bee27cacca65824d4248767361e1ab5b8f45f542"
+    },
+    {
       "path": "src/media-store.mjs",
       "utf8Bytes": 2712,
       "sha256": "53bc5b1b2e3da16514c3d03fe636ba2d739296d363fb82fa0c9c68b697d6b6e2"
     },
     {
       "path": "src/panel-window.mjs",
-      "utf8Bytes": 46729,
-      "sha256": "513900bf26e01a8179582639b6d596fc5b25362a1e89f65d57b1cfb10551a582"
+      "utf8Bytes": 46787,
+      "sha256": "1049b4e1649014ec81572808f4c7e3b5cce3363840ac7a5af6d1b7a3d0c5a387"
     },
     {
       "path": "src/playback-metrics.mjs",
@@ -523,13 +528,13 @@
     },
     {
       "path": "src/video-cdp-host.mjs",
-      "utf8Bytes": 59914,
-      "sha256": "cb12561cd8e997d9c8bfa86a8764f525241b01eb5f82ae3210795f22c5f2ad6e"
+      "utf8Bytes": 63556,
+      "sha256": "2c3f6a0dd0086c6d621e23dd68b8b3bc3da9e5e66f61d27d44ddd30ebfb95f32"
     },
     {
       "path": "src/wallpaper-actions.mjs",
-      "utf8Bytes": 55448,
-      "sha256": "4ecd52accb6c9d07de90f8f88d1523efc8e70c490ee28b2967029083536d20c6"
+      "utf8Bytes": 60334,
+      "sha256": "936369b10d8bd1b0c7ea03782e0dfdc1819ba7b5ae34305bb266233ccfbe73e1"
     },
     {
       "path": "src/wallpaper-engine-source.mjs",
@@ -538,8 +543,8 @@
     },
     {
       "path": "src/wallpaper-panel.mjs",
-      "utf8Bytes": 53968,
-      "sha256": "39f97a9d7745e34a1e335a265f0765fda20736fbeb12fdd58cb912cfa58a2186"
+      "utf8Bytes": 55622,
+      "sha256": "ddcc0b2e651020e86c605187626739b4b6841b6d841eb060b19e19d564b7dfeb"
     },
     {
       "path": "src/wallpaper-pointer.mjs",
@@ -598,13 +603,13 @@
     },
     {
       "path": "test/batch-management.test.mjs",
-      "utf8Bytes": 15309,
-      "sha256": "bc04bfc2061400e7aa03117a5cbda6c73a1272a6668868b449b92d7b60634a56"
+      "utf8Bytes": 15303,
+      "sha256": "155b438da941249b21e1117c9f072578332c50d9b02d8b0718094b0f12ed4f9f"
     },
     {
       "path": "test/batch-panel-integration.mjs",
-      "utf8Bytes": 16489,
-      "sha256": "0b3d41953e1778bcf9868191455c05308dc7a9f76fe1a4f3725fa4ba77515f7b"
+      "utf8Bytes": 19348,
+      "sha256": "ef02c5a986da2102132680f1323966577368ed47464f568d515e69ba96d05ed2"
     },
     {
       "path": "test/bridge-update-runner.ps1",
@@ -713,8 +718,8 @@
     },
     {
       "path": "test/foreground-interaction.mjs",
-      "utf8Bytes": 17889,
-      "sha256": "e0cb391bc0ca14e2b3c4989eff2b88b16ada9f8e9e6ae54ae24c04b70ec24899"
+      "utf8Bytes": 18328,
+      "sha256": "e85817e897aefd9d87bdecea1b081f95d759a19ed509cfa53f52ea0724801f23"
     },
     {
       "path": "test/host-handoff.ps1",
@@ -783,8 +788,8 @@
     },
     {
       "path": "test/library-model.test.mjs",
-      "utf8Bytes": 7822,
-      "sha256": "beb05686e63b9b716e448cdf8a7f76a5fb16555e6937f2084e57f8f44f9bfa64"
+      "utf8Bytes": 7820,
+      "sha256": "94813a64ec3b1068c54ec011259c0df72bb7601bf0241d87bf11ce6840ead1ee"
     },
     {
       "path": "test/lifetime-integration.mjs",
@@ -818,8 +823,8 @@
     },
     {
       "path": "test/panel-controls-integration.mjs",
-      "utf8Bytes": 59398,
-      "sha256": "b6570bf9a8fb9ae692d54218782743cad4833b30fc92d5074ce80d8a6b9b420e"
+      "utf8Bytes": 59812,
+      "sha256": "038faac65f7db5fb648871e2feb1f3f2b088e3a9e861302a7b392d3a1b2006f4"
     },
     {
       "path": "test/panel-entry-integration.mjs",
@@ -850,6 +855,11 @@
       "path": "test/realtime-h264.test.mjs",
       "utf8Bytes": 1619,
       "sha256": "9d4a4273cd0be805ac2405a78b84cba484b529dfb539ccab2ec6f33e7c077a7c"
+    },
+    {
+      "path": "test/recovery-host-integration.mjs",
+      "utf8Bytes": 8263,
+      "sha256": "2af58450f5f84e930cecb827f525cb89979b6c6770414a09e9a4383f74078e23"
     },
     {
       "path": "test/release-images.test.mjs",
@@ -883,8 +893,8 @@
     },
     {
       "path": "test/run-regression.mjs",
-      "utf8Bytes": 4032,
-      "sha256": "6b170bfa81f2e6e4885484fbb81d12c0a2975e5ef3aa78cedd1d522337408192"
+      "utf8Bytes": 4064,
+      "sha256": "2c7cbfb3a463e7e77f57d134706c92c46b84a004f3d5766aad4ba368c032f426"
     },
     {
       "path": "test/runtime-status.test.mjs",
@@ -975,6 +985,11 @@
       "path": "test/wallpaper-properties.test.mjs",
       "utf8Bytes": 3559,
       "sha256": "3e23fbc2e7174a6e4a956582bd6cb94d4ac2d683238a9371616b7dcf1ae45cc5"
+    },
+    {
+      "path": "test/wallpaper-recovery.test.mjs",
+      "utf8Bytes": 11077,
+      "sha256": "1f4fbe7f38ad84744bb133d81a16f90c862fb3cae936a64a967567f9cac63638"
     },
     {
       "path": "test/webwallgl-integration.mjs",

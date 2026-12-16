@@ -57,19 +57,23 @@ try{
  assert.deepEqual(modalScan,{scans:scansBefore+1,modal:true,focus:'native-focus',saved:true,panelOpen:false});
  const quickScanCount=()=>c.evaluate('window.__requests.filter(q=>q.action==="surface-rescan").length');
  async function clickQuickScan(locate){
-  const point=await c.evaluate(`(()=>{const entry=${locate};const button=entry?.shadowRoot.querySelector('button');if(!button)return null;const r=button.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return entry.shadowRoot.elementFromPoint(x,y)===button?{x,y}:null})()`);
+  let point;
+  for(let attempt=0;attempt<50&&!point;attempt++){
+   point=await c.evaluate(`(()=>{const entry=${locate};const button=entry?.shadowRoot.querySelector('button');if(!button)return null;const r=button.getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2;return entry.shadowRoot.elementFromPoint(x,y)===button?{x,y}:null})()`);
+   if(!point)await sleep(20);
+  }
   assert(point,'The quick scan must receive pointer input in the active layer');
   for(const type of ['mousePressed','mouseReleased'])await c.call('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1});
  }
  await clickQuickScan('document.querySelector("#native-modal #cwb-quick-scan")');
  assert.equal(await quickScanCount(),scansBefore+2);
  await c.evaluate('document.getElementById("native-modal").close();document.getElementById("native-modal").remove();true');
- await sleep(60);
+ // Placement follows the next animation frame after the native modal closes.
  await clickQuickScan('window.__cwbPanelHost.shadowRoot.getElementById("cwb-quick-scan")');
  assert.equal(await quickScanCount(),scansBefore+3);
  result.scanWorksInsideNativeModal=true;
  await c.evaluate(`(()=>{const d=document.createElement('div');d.className='settings-dialog';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.dataset.state='open';d.style.cssText='position:fixed;inset:50px;z-index:30;pointer-events:auto';document.body.style.pointerEvents='none';document.body.append(d);return true})()`);
- await sleep(60);
+ for(let attempt=0;attempt<50&&!await c.evaluate('!!document.querySelector(".settings-dialog #cwb-quick-scan")');attempt++)await sleep(20);
  assert.equal(await c.evaluate('getComputedStyle(document.querySelector(".settings-dialog #cwb-quick-scan").shadowRoot.querySelector("button")).backgroundColor'),'rgba(0, 0, 0, 0)');
  await c.evaluate(`window.__savedSend=window.__codexWallpaperSend;window.__codexWallpaperSend=raw=>{const q=JSON.parse(raw);if(q.action!=='surface-rescan')return window.__savedSend(raw);window.__requests.push(q);window.__cwbReply(q.id,{ok:false,error:'Fixture failure'});};true`);
  await clickQuickScan('document.querySelector(".settings-dialog > #cwb-quick-scan")');
@@ -122,7 +126,7 @@ try{
  assert.equal(await c.evaluate('window.__requests.findLast(q=>q.action==="system-media-config").audioFps'),120);
  assert.equal(await ui('return s.getElementById("cwb-media-audio-fps").value'),'120');result.rateSavedAndReadBack=true;
  assert.deepEqual(await ui('return [...s.getElementById("cwb-display-tier").options].map(o=>o.value)'),['static','economy','balanced','smooth','qhd','full','custom']);result.allTiersVisible=true;
- for(const [width,height]of [[1000,900],[700,720],[360,640]]){await c.call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await ui('const d=s.querySelector("dialog");if(!d.open)d.showModal();s.getElementById("cwb-playback-options").open=true;return true');await sleep(100);const layout=await ui('const r=e=>{const x=e.getBoundingClientRect();return {top:x.top,bottom:x.bottom,left:x.left,right:x.right}};return {cards:r(s.getElementById("cwb-tier-cards")),apply:r(s.getElementById("cwb-display-apply")),dialog:r(s.querySelector("dialog")),viewport:innerWidth}');assert(layout.apply.top>=layout.cards.bottom+6,JSON.stringify(layout));assert(layout.dialog.left>=0&&layout.dialog.right<=layout.viewport,JSON.stringify(layout));await ui('s.querySelector("dialog").close();return true');}result.narrowPanelSpacing=true;
+ for(const [width,height]of [[1000,900],[700,720],[360,640]]){await c.call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await ui('const d=s.querySelector("dialog");if(!d.open)d.showModal();s.getElementById("cwb-playback-options").open=true;return true');await c.call('Runtime.evaluate',{expression:'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))',awaitPromise:true});const layout=await ui('const r=e=>{const x=e.getBoundingClientRect();return {top:x.top,bottom:x.bottom,left:x.left,right:x.right}};return {cards:r(s.getElementById("cwb-tier-cards")),apply:r(s.getElementById("cwb-display-apply")),dialog:r(s.querySelector("dialog")),viewport:innerWidth}');assert(layout.apply.top>=layout.cards.bottom+6,JSON.stringify(layout));assert(layout.dialog.left>=0&&layout.dialog.right<=layout.viewport,JSON.stringify(layout));await ui('s.querySelector("dialog").close();return true');}result.narrowPanelSpacing=true;
  await c.call('Emulation.setDeviceMetricsOverride',{width:1000,height:900,deviceScaleFactor:1,mobile:false});await ui('s.getElementById("toggle").click();return true');const originalBounds=await ui('return JSON.parse(JSON.stringify(s.querySelector("dialog").getBoundingClientRect()))');assert.equal(await ui('return s.querySelectorAll("[data-resize-edge]").length'),8);await ui('s.getElementById("panel-maximize").click();return true');const maximized=await ui('return JSON.parse(JSON.stringify(s.querySelector("dialog").getBoundingClientRect()))');assert(maximized.width>originalBounds.width);assert(maximized.height>originalBounds.height);await ui('s.getElementById("panel-maximize").click();return true');const restored=await ui('return JSON.parse(JSON.stringify(s.querySelector("dialog").getBoundingClientRect()))');assert(Math.abs(restored.width-originalBounds.width)<2);assert(Math.abs(restored.height-originalBounds.height)<2);await ui('s.querySelector("dialog").close();return true');result.windowMaximizeRestoreAndEightEdges=true;
  // Exercise real pointer capture on the isolated panel, without touching Codex.
  await ui('s.getElementById("toggle").click();s.getElementById("panel-reset-size").click();return true');

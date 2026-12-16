@@ -50,7 +50,9 @@ function openAudit(key,scrollOnly,performanceGate){
  const state=window.__codexWallpaperBridge;
  if(document.hidden||!document.hasFocus()||(!performanceGate&&(!state?.ready||state.mode!=='webwallgl'||state.paused))||window[key])return false;
  const editors=[...document.querySelectorAll('[data-composer-surface-variant] [contenteditable="true"][role="textbox"]')];
+ const dotSelector='.messaging-embedded > .workspace > .thread-pane > .messaging-embedded:has(+ .conversation-footer) > .thread-pane > .conversation-viewport > [data-role="messages-scroll"]';
  const scrolls=[...document.querySelectorAll('[data-app-action-timeline-scroll]')];
+ if(performanceGate)scrolls.push(...document.querySelectorAll(dotSelector));
  const eligible=e=>e.getBoundingClientRect().width>200&&e.getBoundingClientRect().height>15;
  const empty=e=>!e.textContent.trim()&&!e.querySelector('img,[contenteditable=false]');
  const editor=scrollOnly?null:editors.find(e=>eligible(e)&&empty(e));
@@ -67,6 +69,7 @@ function openAudit(key,scrollOnly,performanceGate){
   return x===undefined?null:{x,y};
  };
  const scroll=scrolls.find(e=>{
+  if(e.matches(dotSelector)&&(!e.querySelector('[data-dot-message="true"]')||editor&&!e.closest('.messaging-embedded').nextElementSibling.contains(editor)))return false;
   const r=e.getBoundingClientRect();
   return (!rect||(r.left<=rect.left&&r.right>=rect.right))&&r.width>200&&r.height>100&&e.scrollHeight-e.clientHeight>=200&&transcriptPoint(e);
  });

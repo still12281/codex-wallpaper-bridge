@@ -108,7 +108,7 @@ export function installPanelWindow(host,shadow,dialog){
  .cwb-hero-badge[data-active="true"]::before{content:"";display:inline-block;width:6px;height:6px;border-radius:999px;background:var(--cwb-success);margin-right:6px;vertical-align:1px}
  .cwb-hero-footer{position:absolute;left:0;right:0;bottom:0;padding:12px 14px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;z-index:2}
  .cwb-hero-info{min-width:0;flex:1}
- #library-preview-name{font-size:15px;font-weight:650;color:#ffffff;margin:0;line-height:1.3;text-shadow:0 1px 4px rgba(0,0,0,.4)}
+ #library-preview-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px;font-weight:650;color:#ffffff;margin:0;line-height:1.3;text-shadow:0 1px 4px rgba(0,0,0,.4)}
  #library-preview-mode{font-size:11.5px;color:rgba(255,255,255,.80);margin:2px 0 0;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .cwb-hero-actions{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
  .cwb-hero-actions #library-apply{height:30px;padding:0 12px;font-size:12.5px;border-radius:7px}

@@ -53,6 +53,15 @@ export async function resolveAuthorizedMedia(root,settings,target){
  if(!info.isFile()||!Number.isSafeInteger(info.size)||!info.size)throw Error('外部媒体文件无效');
  return {path:file,info,managed:false};
 }
+
+export async function missingExternalSource(root,settings,entry){
+ if(!entry||['webwallgl','realtime'].includes(entry.mode))return null;
+ const source=entry.sourcePath||entry.file;
+ if(!source||!path.isAbsolute(source))return null;
+ try{await resolveAuthorizedMedia(root,settings,source);}
+ catch(error){if(error.code==='CWB_MEDIA_MISSING')return source;throw error;}
+ return null;
+}
 export async function bindMediaFile(c,root,target,candidateId,{isCurrent=()=>true,settings=null}={}){
  const assertCurrent=()=>{if(!isCurrent())throw Object.assign(Error('已跳过先前的选择'),{code:'CWB_SELECTION_SUPERSEDED'});};
  const resolved=await resolveAuthorizedMedia(root,settings,target);

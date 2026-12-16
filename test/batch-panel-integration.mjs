@@ -37,6 +37,7 @@ try{
   id:'saved-'+i,
   name:i<2?'Pending Scene '+i:'Wallpaper '+String(i).padStart(2,'0'),
   ...(i<2?{mode:'webwallgl',projectRoot:'fixture-scene-'+i,needsRunConfirmation:true}:{file:'media/w'+i+'.png',mime:'image/png'}),
+  ...(i===2?{sourcePath:'external.png',contentHash:'a'.repeat(64)}:{}),
   ...(i===14?{workshopId:'ws-0'}:{})
  }));
  config.selectedId='saved-2';
@@ -65,6 +66,12 @@ try{
    if(q.action==='engine-list')reply={ok:true,wallpapers:window.__engineFixture,roots:[],warnings:[]};
    else if(q.action==='engine-inspect')reply={ok:true,inspection:{supported:true,label:'可导入'}};
    else if(q.action==='media-pick')reply={ok:true,...window.__pickReply};
+   else if(q.action==='library-preview'&&q.selectedId==='saved-2'&&window.__lost)reply={ok:true,sourceMissing:true,missing:true};
+   else if(q.action==='media-relocate'){
+    window.__lost=false;
+    window.__testConfig.library.find(e=>e.id===q.selectedId).sourcePath='new.png';
+   }else if(q.action==='wallpaper-engine'&&q.projectToken==='replacement')reply={ok:true,relocation:{existingId:'saved-2',name:'Wallpaper 02',projectToken:q.projectToken,apply:q.apply}};
+   else if(q.action==='wallpaper-engine'&&q.projectToken==='local-2')reply={ok:true,relocationPending:'clip2.mp4'};
    else if(q.action==='wallpaper-engine'){
     const isScene=q.projectToken==='tok-3'||q.projectToken==='tok-6';
     const entry={id:'imp-'+window.__requests.length,name:'Imported '+q.projectToken,...(isScene?{mode:'webwallgl',projectRoot:'p-'+q.projectToken,...(q.authorizeRealtime?{}:{needsRunConfirmation:true})}:{file:'media/i.png',mime:'image/png'})};
@@ -155,12 +162,34 @@ try{
  assert.equal(await ui('return s.getElementById("cwb-choice-check-wrap").hidden'),true);
  await ui('s.getElementById("cwb-choice-confirm").click();return true');
  await waitFor(()=>ui('return s.getElementById("cwb-choice-title").textContent==="批量导入结果"'));
+ assert.match(await ui('return s.getElementById("cwb-choice-message").textContent'),/已导入 1 项.*待重新定位 1 项[\s\S]*clip2.mp4/);
  await ui('s.getElementById("cwb-choice-confirm").click();return true');
  await waitFor(()=>ui('return !s.getElementById("import").disabled'));
  const localReqs=await c.evaluate('window.__requests.filter(q=>q.action==="wallpaper-engine"&&q.projectToken?.startsWith("local-"))');
  assert.equal(localReqs.length,2);
  assert(localReqs.every(q=>q.apply===false&&q.duplicatePolicy==='skip'));
  result.localMultiPickFlow=true;
+ // A missing source only changes the preview actions. The picker and the
+ // re-import confirmation must both be cancellable without closing the panel.
+ await ui('s.getElementById("cwb-tab-wallpapers").click();s.getElementById("cwb-picker-close").click();window.__cwbPanelHost.__cwbSetPanelSize(360,500);window.__lost=true;s.querySelector("[data-saved-id=saved-2]").click();return true');
+ const canLocate=()=>ui('const b=s.getElementById("library-relocate"),r=b.getBoundingClientRect();return !b.hidden&&!b.disabled&&s.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===b');
+ await waitFor(canLocate);
+ assert.equal(await ui('return s.getElementById("library-apply").hidden'),true);
+ await ui('window.__pickReply={cancelled:true};s.getElementById("library-relocate").click();return true');
+ await waitFor(canLocate);
+ await waitFor(()=>ui('return s.activeElement?.id==="library-relocate"'));
+ await ui('window.__pickReply={projectToken:"replacement",name:"new.png"};s.getElementById("import").click();return true');
+ await waitFor(()=>ui('return s.getElementById("cwb-choice-dialog").open&&s.getElementById("cwb-choice-confirm").textContent==="重新定位并应用"'));
+ for(const type of ['keyDown','keyUp'])await c.call('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+ await waitFor(canLocate);
+ assert.equal(await ui('return s.querySelector("dialog").open'),true);
+ assert.equal(await c.evaluate('window.__requests.some(q=>q.action==="media-relocate")'),false);
+ await ui('s.getElementById("library-relocate").click();return true');
+ await waitFor(()=>ui('return !s.getElementById("library-apply").disabled&&s.getElementById("library-relocate").hidden'));
+ const relocation=await c.evaluate('window.__requests.findLast(q=>q.action==="media-relocate")');
+ assert.equal(relocation.projectToken,'replacement');assert.equal(relocation.selectedId,'saved-2');assert.equal(relocation.apply,false);
+ assert.equal(await ui('return s.querySelector(".cwb-window-body").scrollTop'),0);
+ result.relocationCancelFocusAndConfirm=true;
 
  // 5. Rotation section batch approval clears pending realtime entries
  await ui('s.getElementById("cwb-tab-effects").click();return true');
