@@ -7,7 +7,8 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
  const loadPreview=item=>{if(previews.has(item.id))return Promise.resolve({preview:previews.get(item.id)});if(previewRequests.has(item.id))return previewRequests.get(item.id);const pending=send({action:'engine-preview',projectToken:item.token}).then(result=>{const value=result.preview||null;previewBytes-=previews.get(item.id)?.length||0;previews.set(item.id,value);previewBytes+=value?.length||0;while(previews.size>96||previewBytes>8*1024*1024){const key=previews.keys().next().value;previewBytes-=previews.get(key)?.length||0;previews.delete(key);}return {preview:value};}).finally(()=>previewRequests.delete(item.id));previewRequests.set(item.id,pending);return pending;};
  const control=(tag,id)=>{const element=document.createElement(tag);element.id=id;element.dataset.cwbControl='';return element;};
 
- let savedId=null,previewPinned=false,savedGeneration=0,selectedToken=null,savedLoading=false,savedRequest=null,savedBytes=0,galleryQueueRunning=false,savedGallerySig='',savedPage=0,savedQuery='',savedManage=false;const savedCache=new Map(),galleryQueue=[],savedChecked=new Set(),SAVED_PAGE_SIZE=12;
+ let savedId=null,previewPinned=false,selectedToken=null,savedRequest=null,savedBytes=0,savedGallerySig='',savedPage=0,savedQuery='',savedManage=false;
+ const savedCache=new Map(),savedRequests=new Map(),galleryQueue=[],savedChecked=new Set(),SAVED_PAGE_SIZE=12;
  const needsConfirm=entry=>entry?.needsRunConfirmation===true;
  const modeLabel=entry=>entry.mode==='webwallgl'?'GPU 直绘（WebGL）':entry.mode==='realtime'?(entry.engine==='chromium-web'?'网页浏览器（试验）':entry.engine==='wallpaper-engine-h264'?'原版硬件传帧':'原生实时渲染'):entry.mime?.startsWith('video/')?'视频直接播放':'图片直接显示';
  const shortModeLabel=entry=>entry.mode==='webwallgl'?'WebGL':entry.mode==='realtime'?(entry.engine==='chromium-web'?'网页':'原版'):entry.mime?.startsWith('video/')?'视频':'图片';
@@ -20,12 +21,14 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
  const savedGallery=savedGalleryWrap.querySelector('#cwb-saved-gallery');
  const locate=$('library-relocate');
  let restoreLocateFocus=false;
- const paintSaved=(result,revision)=>{
-  if(revision!==savedGeneration)return;
-  const img=$('library-preview-image'),label=$('library-preview-mode');
+ const paintPreviewImage=(img,result)=>{
   img.hidden=!result.preview;
   if(result.preview)img.src=result.preview;
   else img.removeAttribute('src');
+ };
+ const paintSaved=result=>{
+  const label=$('library-preview-mode');
+  paintPreviewImage($('library-preview-image'),result);
   if(result.sourceMissing){
    locate.hidden=false;
    if(restoreLocateFocus&&!tools.isBusy()){restoreLocateFocus=false;locate.focus({preventScroll:true});}
@@ -53,11 +56,59 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
    else restoreLocateFocus=!!result?.cancelled;
   }
  };
- const cacheKeyFor=entry=>JSON.stringify([entry.id,entry.file,entry.sourcePath,entry.mode,entry.limits]);
+ const cacheKeyFor=entry=>JSON.stringify([entry.id,entry.file,entry.sourcePath,entry.contentHash,entry.projectRoot,entry.sourceKey,entry.mode,entry.engine,entry.limits]);
+ const externalPreview=entry=>entry.sourcePath||entry.projectRoot||/^(?:[a-z]:[\\/]|[\\/])/i.test(entry.file);
  const forgetSaved=key=>{savedBytes-=savedCache.get(key)?.preview?.length||0;savedCache.delete(key);};
- const storeSavedPreview=(key,result)=>{forgetSaved(key);if(result?.missing||result?.sourceMissing)return;savedCache.set(key,result);savedBytes+=result.preview?.length||0;while(savedCache.size>16||savedBytes>8*1024*1024){const oldest=savedCache.keys().next().value;savedBytes-=savedCache.get(oldest)?.preview?.length||0;savedCache.delete(oldest);}};
- const loadSaved=async()=>{if(savedLoading)return;savedLoading=true;try{while(savedRequest){const request=savedRequest;savedRequest=null;try{const result=await send({action:'library-preview',selectedId:request.id});storeSavedPreview(request.key,result);if(savedRequest?.key===request.key){request.revision=savedRequest.revision;savedRequest=null;}paintSaved(result,request.revision);const escaped=CSS.escape(request.id);const thumb=savedGallery.querySelector(`[data-entry-id="${escaped}"] img,[data-saved-id="${escaped}"] img`);if(request.revision===savedGeneration&&thumb&&result.preview){thumb.src=result.preview;thumb.hidden=false;}}catch{paintSaved({preview:null},request.revision);}}}finally{savedLoading=false;}};
- const pumpGalleryQueue=async()=>{if(galleryQueueRunning)return;galleryQueueRunning=true;try{while(galleryQueue.length){if(!s.querySelector('dialog')?.open){galleryQueue.length=0;break;}const task=galleryQueue.shift();if(savedCache.has(task.key)){const cached=savedCache.get(task.key);if(cached?.preview&&task.img.isConnected){task.img.src=cached.preview;task.img.hidden=false;}continue;}if(!task.img.isConnected)continue;try{const result=await send({action:'library-preview',selectedId:task.id});storeSavedPreview(task.key,result);if(result.preview&&task.img.isConnected){task.img.src=result.preview;task.img.hidden=false;}}catch{}}}finally{galleryQueueRunning=false;}};
+ const storeSavedPreview=(key,result)=>{
+  forgetSaved(key);
+  if(!result?.preview||result.missing||result.sourceMissing||result.previewUnavailable||result.preview.length>8*1024*1024)return;
+  savedCache.set(key,result);
+  savedBytes+=result.preview.length;
+  while(savedCache.size>16||savedBytes>8*1024*1024)forgetSaved(savedCache.keys().next().value);
+ };
+ const reconcilePreviews=refresh=>{
+  const valid=new Set(config.library.map(cacheKeyFor));
+  for(const key of savedCache.keys())if(!valid.has(key))forgetSaved(key);
+  for(const key of savedRequests.keys())if(!valid.has(key)||refresh)savedRequests.delete(key);
+  if(refresh){
+   // Recheck external files on reopen, even when their recorded paths are unchanged.
+   for(const entry of config.library)if(externalPreview(entry))forgetSaved(cacheKeyFor(entry));
+   savedGallerySig='';
+  }
+ };
+ const queueThumb=(entry,img)=>{
+  const key=cacheKeyFor(entry);
+  if(savedCache.has(key))paintPreviewImage(img,savedCache.get(key));
+  else if(!savedRequests.has(key)&&savedRequest?.key!==key&&!galleryQueue.some(t=>t.key===key))galleryQueue.push({id:entry.id,key});
+ };
+ const loadSaved=async task=>{
+  const {id,key}=task;
+  savedRequests.set(key,task);
+  let result;
+  try{result=await send({action:'library-preview',selectedId:id});}
+  catch{result={preview:null};}
+  // A deleted or relocated entry can return after another request reused the same key.
+  if(savedRequests.get(key)!==task)return;
+  savedRequests.delete(key);
+  if(!s.querySelector('dialog')?.open)return;
+  storeSavedPreview(key,result);
+  if(savedId===id)paintSaved(result);
+  const img=savedGallery.querySelector('[data-entry-id="'+CSS.escape(id)+'"] img');
+  if(img)paintPreviewImage(img,result);
+  pumpGalleryQueue();
+ };
+ const pumpGalleryQueue=()=>{
+  if(!s.querySelector('dialog')?.open)return;
+  // Reserve one of the two original request slots for the latest selection.
+  if(savedRequest&&savedRequests.size<2){
+   const task=savedRequest;
+   savedRequest=null;
+   const index=galleryQueue.findIndex(t=>t.key===task.key);
+   if(index>=0)galleryQueue.splice(index,1);
+   loadSaved(task);
+  }
+  if(galleryQueue.length&&(!savedRequests.size||(savedRequests.size===1&&savedRequests.values().next().value.id===savedId)))loadSaved(galleryQueue.shift());
+ };
  let savedFilteredGroups=[],savedPageGroups=[];
  const syncSavedManageControls=()=>{
   const locked=!!tools.isBusy?.(),count=savedChecked.size;
@@ -115,11 +166,7 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
    if(isOpen){
     for(const group of pageItems){
      const btn=savedGallery.querySelector(`[data-saved-id="${CSS.escape(group.id)}"]`),img=btn?.querySelector('img');
-     if(img&&img.hidden){
-      const key=cacheKeyFor(group.entry);
-      if(savedCache.has(key)){const cached=savedCache.get(key);if(cached?.preview){img.src=cached.preview;img.hidden=false;}}
-      else if(!galleryQueue.some(t=>t.key===key))galleryQueue.push({id:group.entry.id,key,img});
-     }
+     if(img?.hidden)queueThumb(group.entry,img);
     }
     if(galleryQueue.length)pumpGalleryQueue();
    }
@@ -137,9 +184,7 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
    btn.innerHTML='<div class="cwb-saved-thumb"><img hidden alt="">'+(isActive?'<span class="cwb-saved-active">使用中</span>':'')+'<span class="cwb-saved-check"'+(savedManage?'':' hidden')+'>'+(isChecked?'✓':'')+'</span><span class="cwb-saved-tag">'+shortModeLabel(entry)+(pending?' · 待确认':'')+'</span></div><div class="cwb-saved-info"><span class="cwb-saved-name"></span><span class="cwb-saved-sub"></span></div>';
    btn.querySelector('.cwb-saved-name').textContent=group.name;
    btn.querySelector('.cwb-saved-sub').textContent=pending?modeLabel(entry)+' · 待首次确认':modeLabel(entry);
-   const img=btn.querySelector('img'),key=cacheKeyFor(entry);
-   if(savedCache.has(key)){const cached=savedCache.get(key);if(cached?.preview){img.src=cached.preview;img.hidden=false;}}
-   else if(isOpen){galleryQueue.push({id:entry.id,key,img});}
+   if(isOpen)queueThumb(entry,btn.querySelector('img'));
    btn.onclick=()=>{if($('import').disabled)return;if(savedManage){savedChecked.has(group.id)?savedChecked.delete(group.id):savedChecked.add(group.id);syncSavedGallerySelection();return;}selectSaved(group.id,true);};
    btn.ondblclick=()=>{if($('import').disabled||savedManage)return;previewPinned=false;tools.applyLive(group.id);};
    savedGallery.append(btn);
@@ -156,7 +201,19 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
  $('cwb-saved-select-all').onclick=()=>{if(tools.isBusy?.())return;for(const g of savedFilteredGroups)savedChecked.add(g.id);syncSavedGallerySelection();};
  $('cwb-saved-select-clear').onclick=()=>{if(tools.isBusy?.())return;savedChecked.clear();syncSavedGallerySelection();};
  $('cwb-saved-delete-selected').onclick=()=>busy(async()=>{const ids=[...savedChecked];if(!ids.length)throw Error('请先勾选要删除的壁纸');if(!await tools.askChoice('批量删除壁纸','将从 Codex 删除已勾选的 '+ids.length+' 张壁纸及其全部播放版本。\n如当前壁纸被移除，将切换到可用的图片或视频。没有可用项时恢复原生背景。\n原素材保持不变，此操作不可撤销。','删除所选'))return {config,cancelled:true,message:'已取消批量删除。'};const result=await send({action:'delete-batch',ids,allVersions:true});savedChecked.clear();if(!result.config?.library?.length)savedManage=false;return result;},'批量删除失败');
- const selectSaved=(id,pin=false,refresh=false)=>{if(id!==savedId)restoreLocateFocus=false;locate.hidden=true;$('library-apply').hidden=false;if(pin)previewPinned=true;savedId=id;const revision=++savedGeneration,entry=config.library.find(e=>e.id===id),pending=needsConfirm(entry);$('library').value=entry?.id||'';$('library-preview-name').textContent=tools.libraryGroups(config).find(g=>g.entries.some(e=>e.id===id))?.name||(config.library.length?'请选择壁纸':'尚未导入壁纸');$('library-preview-name').title=$('library-preview-name').textContent;const active=!!entry&&entry.id===config.selectedId;$('library-preview-badge').textContent=entry?(active?'正在使用 · '+modeLabel(entry):pending?'待首次确认 · '+modeLabel(entry):'预览中 · '+modeLabel(entry)):'尚未导入';$('library-preview-badge').dataset.active=String(active);const spec=entry?.limits?`${entry.limits.maxWidth} / ${entry.limits.fps||24} FPS`:'';$('library-preview-mode').textContent=entry?[entry.mode==='webwallgl'?'WebGL 沙箱场景':entry.mode==='realtime'?(entry.engine==='chromium-web'?'本地网页脚本':'原版引擎渲染'):modeLabel(entry),spec,pending?'首次手动应用需确认，确认前不参与轮播':''].filter(Boolean).join(' · '):'导入后可在这里预览与应用';$('library-apply').textContent=active?'当前已应用':pending?'确认并切换':'确定切换';$('library-apply').dataset.applied=String(active);$('library-preview-image').hidden=true;for(const key of ['library-delete'])$(key).disabled=!entry||$('import').disabled;$('library-apply').disabled=!entry||$('import').disabled;renderSavedGallery();if(!entry){savedRequest=null;return;}const key=cacheKeyFor(entry);if((pin||refresh)&&entry.sourcePath)forgetSaved(key);if(savedCache.has(key)){savedRequest=null;paintSaved(savedCache.get(key),revision);return;}savedRequest={id,key,revision};loadSaved();};
+ const selectSaved=(id,pin=false,refresh=false)=>{if(id!==savedId)restoreLocateFocus=false;locate.hidden=true;$('library-apply').hidden=false;if(pin)previewPinned=true;savedId=id;const entry=config.library.find(e=>e.id===id),pending=needsConfirm(entry);$('library').value=entry?.id||'';$('library-preview-name').textContent=tools.libraryGroups(config).find(g=>g.entries.some(e=>e.id===id))?.name||(config.library.length?'请选择壁纸':'尚未导入壁纸');$('library-preview-name').title=$('library-preview-name').textContent;const active=!!entry&&entry.id===config.selectedId;$('library-preview-badge').textContent=entry?(active?'正在使用 · '+modeLabel(entry):pending?'待首次确认 · '+modeLabel(entry):'预览中 · '+modeLabel(entry)):'尚未导入';$('library-preview-badge').dataset.active=String(active);const spec=entry?.limits?`${entry.limits.maxWidth} / ${entry.limits.fps||24} FPS`:'';$('library-preview-mode').textContent=entry?[entry.mode==='webwallgl'?'WebGL 沙箱场景':entry.mode==='realtime'?(entry.engine==='chromium-web'?'本地网页脚本':'原版引擎渲染'):modeLabel(entry),spec,pending?'首次手动应用需确认，确认前不参与轮播':''].filter(Boolean).join(' · '):'导入后可在这里预览与应用';$('library-apply').textContent=active?'当前已应用':pending?'确认并切换':'确定切换';$('library-apply').dataset.applied=String(active);$('library-preview-image').hidden=true;for(const key of ['library-delete'])$(key).disabled=!entry||$('import').disabled;$('library-apply').disabled=!entry||$('import').disabled;
+  if(!pin)reconcilePreviews(refresh);
+  savedRequest=null;
+  if(entry&&s.querySelector('dialog')?.open){
+   const key=cacheKeyFor(entry);
+   if(pin&&externalPreview(entry))forgetSaved(key);
+   if(savedCache.has(key))paintSaved(savedCache.get(key));
+   else if(!savedRequests.has(key))savedRequest={id,key};
+  }
+  if($('library-preview-image').hidden)$('library-preview-image').removeAttribute('src');
+  renderSavedGallery();
+  pumpGalleryQueue();
+ };
  $('library-apply').onclick=()=>{const id=savedId;previewPinned=false;if(id)tools.applyLive(id);};$('library-delete').onclick=()=>busy(()=>tools.deleteWallpaper($('library').value));
 
  const selectedPreview=document.createElement('div');selectedPreview.id='cwb-import-preview';selectedPreview.className='cwb-preview';selectedPreview.innerHTML='<div class="cwb-preview-head"><img id="cwb-selected-image" hidden alt="选中项目缩略预览"><strong id="cwb-selected-name">请选择壁纸</strong></div>';$('engine-search').parentElement.after(selectedPreview);selectedPreview.append($('engine-selection'),$('engine-render-mode').parentElement,$('engine-import-actions'));

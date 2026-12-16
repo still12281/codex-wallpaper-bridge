@@ -413,8 +413,8 @@
     },
     {
       "path": "src/feature-panel.mjs",
-      "utf8Bytes": 73846,
-      "sha256": "2607d9609336e5b0819fb3cd9206dd754827ee591b73b9f5988faf29457bce49"
+      "utf8Bytes": 74250,
+      "sha256": "a5e43cf3bf59a5fae5fc1e18ba20c750c8ad50cf296b96fd0792e742ce0d6250"
     },
     {
       "path": "src/freeze-frame.mjs",
@@ -608,8 +608,8 @@
     },
     {
       "path": "test/batch-panel-integration.mjs",
-      "utf8Bytes": 19348,
-      "sha256": "ef02c5a986da2102132680f1323966577368ed47464f568d515e69ba96d05ed2"
+      "utf8Bytes": 25748,
+      "sha256": "b07e1fca0b843026e9d321fd5d1a286d404314026abdc958a4b7ff27fc211e06"
     },
     {
       "path": "test/bridge-update-runner.ps1",

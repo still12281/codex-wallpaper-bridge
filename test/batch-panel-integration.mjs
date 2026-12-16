@@ -50,10 +50,18 @@ try{
   title:(i%3===0?'Scene ':'Image ')+String(i).padStart(3,'0')
  }));
 
+ // Inspect the serialized closure in this fixture only. Don't expose cache internals in the app.
+ const testFeatures=installFeaturePanel.toString().replace('{',`{
+  window.__savedStats=()=>({
+   count:savedCache.size,bytes:savedBytes,
+   actual:[...savedCache.values()].reduce((sum,r)=>sum+(r.preview?.length||0),0)
+  });
+  window.__storePreview=(key,length)=>storeSavedPreview(key,{preview:'x'.repeat(length)});
+ `);
  await c.evaluate(`
   window.__cwbLibraryGroups=${libraryGroups.toString()};
   window.__cwbInstallPanelWindow=${installPanelWindow.toString()};
-  window.__cwbInstallFeatures=${installFeaturePanel.toString()};
+  window.__cwbInstallFeatures=${testFeatures};
   window.__cwbPickerModel=${adapters.picker};
   window.__testConfig=${JSON.stringify(config)};
   window.__engineFixture=${JSON.stringify(engineFixture)};
@@ -247,6 +255,109 @@ try{
  assert.equal(delAllReq.confirmed,true);
  assert.equal(await ui('return s.getElementById("delete-all").disabled'),true);
  result.deleteAllFlow=true;
+
+ // 8. Hold preview replies so both views request a cold entry before it completes.
+ await ui(`
+  s.getElementById('cwb-tab-wallpapers').click();
+  window.pendingPreviews=[];
+  const originalSend=window.__codexWallpaperSend;
+  window.__codexWallpaperSend=raw=>{
+   const q=JSON.parse(raw);
+   if(q.action==='library-preview')pendingPreviews.push(q);
+   else originalSend(raw);
+  };
+  window.renderLibrary=(library,selectedId=library[0]?.id||null)=>{
+   window.__testConfig={...window.__testConfig,library,selectedId};
+   s.host.__cwbRenderConfig(window.__testConfig);
+  };
+  window.a={id:'a',name:'A',file:'media/a.png',mime:'image/png',sourcePath:'a.png'};
+  window.b={id:'b',name:'B',file:'media/b.png',mime:'image/png'};
+  window.reply=(q,reply)=>window.__cwbReply(q.id,{ok:true,...reply});
+  window.card=id=>s.querySelector('[data-entry-id="'+id+'"]');
+  window.shown=(id,color)=>{
+   const img=id?card(id).querySelector('img'):s.getElementById('library-preview-image');
+   return color?!img.hidden&&img.getAttribute('src')===image(color):img.hidden&&!img.hasAttribute('src');
+  };
+  window.image=color=>'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4" fill="'+color+'"/></svg>');
+  renderLibrary([a]);
+  return true;
+ `);
+ const pending=()=>c.evaluate('pendingPreviews.map(q=>q.selectedId)');
+ const stats=()=>c.evaluate('__savedStats()');
+ const cold=await pending();
+ await c.evaluate("pendingPreviews.splice(0).forEach(q=>reply(q,{preview:image('red')}));true");
+ result.savedColdPreview={requests:cold,cache:await stats()};
+ assert.deepEqual(cold,['a']);
+ assert.equal(await c.evaluate("shown(null,'red')&&shown('a','red')"),true);
+
+ // Changing selection shares running requests. Reversed replies must only paint their own cards.
+ await c.evaluate("card('a').click();renderLibrary([a,b]);card('b').click();card('a').click();card('b').click();true");
+ assert.deepEqual(await pending(),['a','b']);
+ await c.evaluate("reply(pendingPreviews.pop(),{preview:image('blue')});true");
+ await c.evaluate("reply(pendingPreviews.pop(),{preview:image('green')});true");
+ assert.equal(await c.evaluate("shown(null,'blue')&&shown('b','blue')&&shown('a','green')"),true);
+ assert.deepEqual(await pending(),[]);
+
+ // Relocation, replacement and deletion invalidate cached and outstanding work, including reused IDs.
+ await c.evaluate("card('a').click();renderLibrary([{...a,sourcePath:'new.png'}]);renderLibrary([{...a,sourcePath:'new.png',contentHash:'new'}]);renderLibrary([]);renderLibrary([a]);true");
+ assert.deepEqual(await pending(),['a','a','a','a']);
+ assert.deepEqual(await stats(),{count:0,bytes:0,actual:0});
+ await c.evaluate("reply(pendingPreviews.pop(),{preview:image('pink')});true");
+ await c.evaluate("pendingPreviews.splice(0).forEach(q=>reply(q,{preview:image('red')}));true");
+ assert.equal(await c.evaluate("shown(null,'pink')&&shown('a','pink')"),true);
+ assert.equal((await stats()).count,1);
+
+ // Reopen without waiting for the previous request. Failure must clear the old thumbnail.
+ await ui("card('a').click();s.getElementById('close').click();s.getElementById('toggle').click();return true");
+ assert.deepEqual(await pending(),['a','a']);
+ await c.evaluate("reply(pendingPreviews.pop(),{ok:false,error:'fixture failure'});true");
+ await c.evaluate("reply(pendingPreviews.pop(),{preview:image('old')});true");
+ for(const failure of [{previewUnavailable:true},{missing:true,sourceMissing:true},{preview:null}]){
+  assert.equal(await c.evaluate("shown(null,null)&&shown('a',null)"),true);
+  assert.deepEqual(await pending(),[]);
+  await c.evaluate("card('a').click();true");
+  assert.deepEqual(await pending(),['a']);
+  await c.evaluate('reply(pendingPreviews.pop(),'+JSON.stringify(failure)+');true');
+ }
+ assert.deepEqual(await stats(),{count:0,bytes:0,actual:0});
+ await c.evaluate("card('a').click();reply(pendingPreviews.pop(),{preview:image('gold')});true");
+ assert.equal(await c.evaluate("shown(null,'gold')&&shown('a','gold')"),true);
+
+ // Flip pages while a thumbnail is pending, then select a card on the new page.
+ await ui(`
+  renderLibrary([a,...Array.from({length:12},(_,i)=>({...b,id:'b'+i,file:'media/b'+i+'.png'}))]);
+  for(const direction of ['next','prev','next'])s.getElementById('cwb-saved-'+direction).click();
+  card('b11').click();
+  return true;
+ `);
+ assert.deepEqual(await pending(),['b0','b11']);
+ await c.evaluate("reply(pendingPreviews.pop(),{preview:image('purple')});reply(pendingPreviews.pop(),{preview:image('red')});true");
+ assert.equal(await c.evaluate("shown(null,'purple')&&shown('b11','purple')"),true);
+ assert.deepEqual(await pending(),[]);
+
+ // Two playback variants share a card. A late response for the previous variant must not repaint it.
+ await c.evaluate("window.variants=[{...a,sourceKey:'shared'},{...b,sourceKey:'shared'}];renderLibrary(variants,'a');renderLibrary(variants,'b');true");
+ assert.deepEqual(await pending(),['a','b']);
+ await c.evaluate("reply(pendingPreviews.pop(),{preview:image('blue')});reply(pendingPreviews.pop(),{preview:image('red')});true");
+ assert.equal(await ui("return s.querySelectorAll('.cwb-saved-card').length===1&&shown(null,'blue')&&shown('b','blue')"),true);
+ result.savedPreviewRaceAndRecovery=true;
+
+ // Synthetic sizes avoid decoding oversized images in the DOM.
+ assert.equal(await c.evaluate('renderLibrary([]);shown(null,null)'),true);
+ assert.deepEqual(await stats(),{count:0,bytes:0,actual:0});
+ const mib=1024*1024;
+ const capacity=await c.evaluate(`(()=>{
+  const readings=[];
+  for(const [key,size] of [['x',8],['x',8],['x',4],['y',5],['oversized',9]]){
+   __storePreview(key,size*1024*1024);
+   readings.push(__savedStats());
+  }
+  for(let i=0;i<17;i++)__storePreview('tiny'+i,i+1);
+  readings.push(__savedStats());
+  return readings;
+ })()`);
+ result.savedCapacity=capacity;
+ assert.deepEqual(capacity,[8*mib,8*mib,4*mib,5*mib,5*mib,152].map(bytes=>({count:bytes===152?16:1,bytes,actual:bytes})));
  result.passed=true;
 }catch(e){
  result.error=e.stack;
