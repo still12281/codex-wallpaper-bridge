@@ -52,9 +52,12 @@ for(const scenario of scenarioArg>=0?[process.argv[scenarioArg+1]]:process.argv.
    await writeFile(preloader,'// Early body fixture has no native shell until after the first frame.');
    await main.evaluate('document.querySelector("aside").remove();document.querySelector("main").remove();document.documentElement.style.setProperty("color-scheme","light","important");document.documentElement.classList.add("native-fixture");document.head.insertAdjacentHTML("beforeend",\'<style>:root{--app-color-text-foreground:#1a1c1f}:root[data-theme="dark"]{--app-color-text-foreground:#dfdfdf}body{color:var(--app-color-text-foreground)}</style>\');true');
   }else if(webgl){
-   await writeFile(preloader,`import fs from 'node:fs/promises';import {syncBuiltinESMExports} from 'node:module';const rename=fs.rename;let blocked=false;fs.rename=async(from,to)=>{if(String(to).endsWith('runtime-status.json')){
-    if(await fs.readFile(${JSON.stringify(statusLock)},'utf8').catch(()=>null)==='held')throw Object.assign(Error('Fixture repeated status sharing violation'),{code:'EPERM'});
-    if(!blocked&&JSON.parse(await fs.readFile(from,'utf8')).phase==='background-rendered'){blocked=true;throw Object.assign(Error('Fixture status sharing violation'),{code:'EPERM'});}
+   await writeFile(preloader,`import fs from 'node:fs/promises';import {syncBuiltinESMExports} from 'node:module';const rename=fs.rename,lock=${JSON.stringify(statusLock)};let blocked=false,attempts=0;fs.rename=async(from,to)=>{if(String(to).endsWith('runtime-status.json')){
+    if(await fs.readFile(lock,'utf8').catch(()=>null)==='held'){
+     if(++attempts===6)await fs.writeFile(lock+'.twice','blocked');
+     throw Object.assign(Error('Fixture repeated status sharing violation'),{code:'EPERM'});
+    }
+    if(!blocked&&JSON.parse(await fs.readFile(from,'utf8')).phase==='background-rendered'){blocked=true;await fs.writeFile(lock,'transient');throw Object.assign(Error('Fixture status sharing violation'),{code:'EPERM'});}
    }return rename(from,to);};syncBuiltinESMExports();`);
    await main.evaluate('window.__wallpaperAnimations=0;const nativeAnimate=Element.prototype.animate;Element.prototype.animate=function(...args){if(this.id==="codex-wallpaper-bridge-layer")window.__wallpaperAnimations++;return nativeAnimate.apply(this,args);};true');
   }else{
@@ -86,11 +89,12 @@ for(const scenario of scenarioArg>=0?[process.argv[scenarioArg+1]]:process.argv.
    if(!baseline&&process.platform==='win32'){
     const runtimePath=path.join(data,'runtime-status.json');
     const readRuntime=()=>readFile(runtimePath,'utf8').then(JSON.parse);
-    await until(async()=>(await readRuntime()).statusWriteRetries===1);
+    // Windows readers can cause additional retries alongside the injected lock.
+    await until(async()=>(await readFile(statusLock,'utf8'))==='transient'&&(await readRuntime()).statusWriteRetries>=1);
     const previous=await readRuntime();
     await writeFile(statusLock,'held');
     await until(()=>errors.includes('Fixture repeated status sharing violation'));
-    await sleep(5200);
+    await until(async()=>(await readFile(statusLock+'.twice','utf8'))==='blocked');
     assert.equal((await readRuntime()).updatedAt,previous.updatedAt,'A failed write replaced the last verified snapshot');
     assert.equal(host.exitCode,null,'Status I/O killed the host');
     assert(await main.evaluate('window.__codexWallpaperBridge?.ready&&!!document.getElementById("codex-wallpaper-controls")'),'Status I/O interrupted the WebGL scene');

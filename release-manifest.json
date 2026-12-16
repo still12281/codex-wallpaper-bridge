@@ -528,8 +528,8 @@
     },
     {
       "path": "src/video-cdp-host.mjs",
-      "utf8Bytes": 63734,
-      "sha256": "6c0d7b92a77436885942e24c934c39205bccfcbb116c42ba123c708c05792c0a"
+      "utf8Bytes": 64049,
+      "sha256": "7b375d9194251569fa5e4753b3cad28ac0cfb6b882c7b2f2432ed506107dbf8f"
     },
     {
       "path": "src/wallpaper-actions.mjs",
@@ -893,13 +893,18 @@
     },
     {
       "path": "test/run-regression.mjs",
-      "utf8Bytes": 4064,
-      "sha256": "2c7cbfb3a463e7e77f57d134706c92c46b84a004f3d5766aad4ba368c032f426"
+      "utf8Bytes": 4097,
+      "sha256": "7d6f427e63d0def0d42e0ca35b5d8028aa802fe3d35de27d99b249f2070df047"
+    },
+    {
+      "path": "test/runtime-status-integration.mjs",
+      "utf8Bytes": 7021,
+      "sha256": "a7ba25151e99ea9ac2d2b78bf8a66efbe0586a91ed4e2bfb6fdff421069b23d9"
     },
     {
       "path": "test/runtime-status.test.mjs",
-      "utf8Bytes": 2170,
-      "sha256": "f7a94861f7c6bd9ce1781a3c62328ab3d463f49a0bfd20c50216a5a2a2c953ba"
+      "utf8Bytes": 3088,
+      "sha256": "78d66e4838b41705b41ee54e9c9fe8eb8dcfda124003354e42db28b81fa9d050"
     },
     {
       "path": "test/security-hardening.test.mjs",
@@ -913,8 +918,8 @@
     },
     {
       "path": "test/startup-priority-integration.mjs",
-      "utf8Bytes": 17627,
-      "sha256": "890695aca06d218b14daa0f0a8fd36e5935ad2b7da819519d179a48bd3504b63"
+      "utf8Bytes": 17958,
+      "sha256": "7a193a084bc6af1e4356cecc322e93b39248f1609e241f48e0ae5b1e03b09501"
     },
     {
       "path": "test/startup-shutdown.ps1",

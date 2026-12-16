@@ -89,6 +89,7 @@ const targetReady=t=>t.installed&&(t.ready||t.disabled)&&(t.mode!=='realtime'||t
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const statusWriter=createRuntimeStatusWriter(root,{onFailure:detail=>console.error('Wallpaper runtime snapshot: '+detail)});
 const save=()=>{
+ if(stopped&&status.phase!=='stopped')return;
  if(!stopped&&status.browserRecovery?.state==='reconnecting')status.phase='browser-reconnecting';
  status.mediaPower=mediaPower?.snapshot()??null;status.memory=process.memoryUsage();status.updatedAt=new Date().toISOString();
  if(statusWriter.retries)status.statusWriteRetries=statusWriter.retries;
@@ -449,11 +450,12 @@ async function mount(c,target,{reconnect=false}={}){c.playbackReading=null;
 async function tick(){
  if(busy||stopped||acting||streaming)return;busy=true;
  const tickRevision=selectionRevision;
+ let heartbeat;
  try{
   const list=await(await fetch('http://127.0.0.1:'+port+'/json/list',{signal:AbortSignal.timeout(2000)})).json();
   const targets=list.filter(t=>t.type==='page'&&(t.url===appUrl||(appUrl==='app://-/index.html'&&t.url.startsWith('app://-/detached-window.html')))).sort((a,b)=>Number(b.url===appUrl)-Number(a.url===appUrl));
   const observations=[];status.targets=observations;
-  if(!targets.length){await stopRealtime();status.phase='waiting-for-target';status.targets=[];void save()}
+  if(!targets.length)await stopRealtime();
   for(const [id,c]of sessions)if(!targets.some(t=>t.id===id)){await actions.disposeOwner(c);await c.webPlayer?.dispose();c.webPlayer=null;await clearStartupAppearance(c);c.close();sessions.delete(id);mediaPower.wake();}
   for(const target of targets){
    const targetState={targetId:target.id,url:target.url,installed:false,ready:false,phase:'waiting-for-shell'};observations.push(targetState);
@@ -510,11 +512,17 @@ async function tick(){
     const observed=await c.evaluate('(()=>{const value=window.__codexWallpaperBridge?.sample();return value?{...value,hidden:document.hidden,controls:window.__cwbPanelHost?.__cwbEntryState?.()||{visible:false,placement:"missing"},terminalTheme:window.__cwbWidgets?.status,viewportWidth:innerWidth,viewportHeight:innerHeight,windowGeometry:{x:screenX,y:screenY,width:outerWidth,height:outerHeight,dpr:devicePixelRatio}}:null})()');
     if(!observed){c.installed=false;continue}
     targetState.phase=observed.disabled?'background-disabled':observed.mode==='realtime'?(realtime?.error?'realtime-source-error':observed.paused?'realtime-capture-paused':realtime?.kind!=='chromium-web'&&Date.now()-(observed.lastFrameAt||0)>10000?'realtime-no-new-frames':'realtime-capture-active'):'background-rendered';Object.assign(targetState,{installed:true,wallpaperId:settings.selectedId,...observed,mountMs:c.mountMs,webglStartup:c.webPlayer?.startup,...(c.isRealtime?{delivery:c.captureTiming,deliveryError:c.captureError,hardwareFallback:realtime?.hardwareFailure}:{} )});
-    if(targetReady(targetState)&&!c.readyObserved){c.readyObserved=true;startupEvent('page-wallpaper-ready',target.id);}
-    if(targetReady(targetState)&&status.startup.firstReadyMs===null){status.startup.firstReadyMs=performance.now()-startupClock;startupEvent('first-wallpaper-ready',target.id);}
-    if(targetReady(targetState)&&target.url===appUrl&&status.startup.mainReadyMs===null){status.startup.mainReadyMs=performance.now()-startupClock;startupEvent('main-wallpaper-ready',target.id);}
-    // Publish the primary first frame before optional windows or integrations.
-    await publishTargets(observations);
+    if(targetReady(targetState)){
+     if(!c.readyObserved){c.readyObserved=true;startupEvent('page-wallpaper-ready',target.id);}
+     const first=status.startup.firstReadyMs===null,main=target.url===appUrl&&status.startup.mainReadyMs===null;
+     if(first){status.startup.firstReadyMs=performance.now()-startupClock;startupEvent('first-wallpaper-ready',target.id);}
+     if(main){status.startup.mainReadyMs=performance.now()-startupClock;startupEvent('main-wallpaper-ready',target.id);}
+     // Only startup needs the first frame ahead of metrics and optional windows.
+     if(first||main)await publishTargets(observations);
+     // A slow secondary page can outlast the launcher's 12s freshness limit.
+     // Only report progress after seeing a ready page in this poll.
+     heartbeat??=setInterval(()=>{if(!stopped&&!browserRecovering)void publishTargets(observations);},4000);
+    }
     if(targetReady(targetState)&&c.mainBindingPending&&!taskbarRunning&&page.shell&&target.url===appUrl&&observed.hidden===false){c.needsTaskbar=false;scheduleTaskbar({targetId:target.id,loaderId:c.loaderId,geometry:observed.windowGeometry});}
     else if(targetReady(targetState)&&c.needsTaskbar){c.needsTaskbar=false;scheduleTaskbar();}
     await reportMedia(c);
@@ -529,9 +537,10 @@ async function tick(){
   delete status.syncError;
   await publishTargets(observations);
  }catch(error){const ready=status.targets.find(targetReady);status.phase=ready?.phase||'waiting-for-cdp';if(ready)status.syncError=error.message;else status.error=error.message;void save()}
- finally{busy=false}
+ finally{clearInterval(heartbeat);busy=false}
 }
 async function publishTargets(observations){
+ if(stopped)return;
  status.targets=observations;const usable=observations.filter(targetReady);status.phase=usable.some(t=>t.phase==='realtime-capture-active')?'realtime-capture-active':usable.find(t=>t.phase==='background-rendered')?.phase||usable[0]?.phase||(observations.length?'background-retrying':'waiting-for-target');status.targetErrors=observations.filter(t=>t.error).map(t=>({targetId:t.targetId,error:t.error}));status.selectedId=settings.selectedId;status.source=realtime?(realtime.transport||'native-window-capture-jpeg'):usable.some(t=>t.mode==='webwallgl')?'sandboxed-webwallgl':usable.some(t=>t.transport==='native-media-file')?'native-media-file':'native-media-blob';status.realtime=realtime?{engine:realtime.kind||'wallpaper-engine',browserPid:realtime.browserPid,starting:realtime.starting,sourceWindow:realtime.name,sequence:realtime.sequence,lastFrameAt:realtime.lastFrameAt,hwnd:realtime.hwnd,error:realtime.error,profile:realtime.profile,desktop:realtime.desktop}:null;void save();
 }
 let rotationAt=0,rotationKey='',rotating=false;

@@ -5,6 +5,24 @@ import path from 'node:path';
 import test from 'node:test';
 import {createRuntimeStatusWriter} from '../src/runtime-status.mjs';
 
+test('transient Windows locks preserve the previous snapshot until the final write succeeds',{skip:process.platform!=='win32'},async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'cwb-status-'));
+ const status=path.join(root,'runtime-status.json'),waits=[];
+ const writer=createRuntimeStatusWriter(root,{
+  pause:async ms=>{waits.push(ms);assert.equal(JSON.parse(await readFile(status,'utf8')).phase,'background-rendered');},
+  replace:async(from,to)=>{
+   if(JSON.parse(await readFile(from,'utf8')).phase==='stopped'&&waits.length<2)throw Object.assign(Error('Sharing violation'),{code:'EPERM'});
+   await rename(from,to);
+  }
+ });
+ await writer.save('{"phase":"background-rendered"}');
+ await writer.save('{"phase":"stopped"}');
+ assert.deepEqual(waits,[25,75]);
+ assert.equal(writer.retries,2);
+ assert.equal(writer.failures,0);
+ assert.equal(JSON.parse(await readFile(status,'utf8')).phase,'stopped');
+});
+
 test('persistent replacement failure preserves the last valid snapshot and can recover',async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'cwb-status-'));
  const status=path.join(root,'runtime-status.json');
