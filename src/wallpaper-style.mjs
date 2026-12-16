@@ -68,6 +68,13 @@ export function paintShell(config){
  // Dot overlays its composer on a second, nested messaging root. Return the
  // footer to the flex column so wrapped drafts and attachments size it natively.
  const dotPane='.messaging-embedded > .workspace > .thread-pane';
+ // Dot owns three opaque surfaces even when the app shell is transparent.
+ // Match only the paired conversation and footer, never standalone messaging views.
+ const messagingRoot='.messaging-root.messaging-embedded';
+ const dotBranch=' > .workspace > .thread-pane > '+messagingRoot;
+ const dotOuter=messagingRoot+':has('+dotBranch+' + .conversation-footer)';
+ const dotInner=messagingRoot+dotBranch+':has(+ .conversation-footer)';
+ const dotCanvas=dotInner+' > .thread-pane:has(> .conversation-viewport > [data-role="messages-scroll"])';
  const dotScroll=dotPane+' > .messaging-embedded:has(+ .conversation-footer) > .thread-pane > .conversation-viewport > [data-role="messages-scroll"]';
  // Native browser guests are portaled beside #root. A positive root z-index
  // would place its transparent pane above the guest and intercept mouse input.
@@ -120,6 +127,7 @@ export function paintShell(config){
  ${sync.context?`[data-composer-rail-item].bg-surface-elevated-secondary,main .relative.w-fit.overflow-hidden.rounded-3xl>.bg-surface-elevated-secondary{background:var(--cwb-control-background)!important;color:${ink}!important;backdrop-filter:var(--cwb-control-filter)!important}`:''}
  ${sync.context?`main .overflow-hidden:has(>.group\\/turn-diff-header){background:var(--cwb-control-background)!important;backdrop-filter:var(--cwb-control-filter)!important}`:''}
  [data-thread-scroll-footer]{background-color:rgb(${shade})!important}
+ :root :is(${dotOuter},${dotInner},${dotCanvas}){background-color:transparent!important}
  ${dotPane} > .messaging-embedded + .conversation-footer{position:relative!important;flex:none!important;bottom:auto!important}
  ${dotScroll}{top:var(--messaging-header-inset,0px)!important;padding-top:0!important;--thread-sticky-header-top:0px;bottom:8px!important}
  ${dotScroll} > .message-list + [aria-hidden="true"].shrink-0:last-child{height:0!important}

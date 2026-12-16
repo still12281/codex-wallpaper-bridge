@@ -94,25 +94,41 @@ try{
   }
   await c.evaluate('window.__cwbThemeGuard?.dispose();document.getElementById("codex-wallpaper-bridge-style")?.remove();window.__cwbLayout?.dispose();true');
  }
- // Mirror the two nested Dot panes. The scroll port must end above the
- // composer even after wrapping and must not scroll under the profile.
+ // Current Dot paints three opaque canvases behind the transcript. Neither
+ // standalone messaging roots nor sibling panes should lose their backgrounds.
  const dotLayout=await c.evaluate(`(()=>{
   window.__codexWallpaperBridge={ready:true};
-  (${paintShell.toString()})({lightOverlay:.4});
-  const box=document.createElement('div');
-  box.className='messaging-embedded';
-  box.innerHTML='<div class="workspace"><div class="thread-pane" style="display:flex;flex-direction:column;height:560px;position:relative;--messaging-header-inset:112px"><div class="messaging-embedded" style="height:100%;min-height:0"><div class="thread-pane" style="height:100%"><div class="conversation-viewport" style="height:100%;position:relative"><div data-role="messages-scroll" style="position:absolute;inset:0;overflow:auto;padding-top:112px"><div class="message-list" style="height:1300px"></div><div class="shrink-0" aria-hidden="true" style="height:60px"></div></div></div></div></div><div class="conversation-footer" style="position:absolute;bottom:0"><div></div></div></div></div>';
-  document.body.append(box);
+  const box=document.createElement('div'),other=document.createElement('div');
+  box.className=other.className='messaging-root messaging-embedded';
+  box.innerHTML='<div class="workspace" style="height:100%"><main class="thread-pane" style="display:flex;flex-direction:column;height:100%;position:relative;--messaging-header-inset:112px"><div class="messaging-root messaging-embedded" style="height:100%;min-height:0"><div class="thread-pane" style="height:100%"><div class="conversation-viewport" style="height:100%;position:relative"><div data-role="messages-scroll" style="position:absolute;inset:0;overflow:auto;padding-top:112px"><div class="message-list" style="height:1300px"></div><div class="shrink-0" aria-hidden="true" style="height:60px"></div></div></div></div><div class="thread-pane" hidden></div></div><div class="conversation-footer" style="position:absolute;bottom:0"><div></div></div></main></div>';
   const footer=box.querySelector('.conversation-footer'),port=box.querySelector('[data-role]'),list=port.firstElementChild;
-  const rect=e=>e.getBoundingClientRect();
-  const samples=[60,164,48].map(height=>{
-   footer.firstChild.style.height=height+'px';
-   port.scrollTop=port.scrollHeight;
-   return [rect(port).top-rect(box).top,rect(footer).top-rect(port).bottom,rect(footer).top-rect(list).bottom,rect(footer).height];
-  });
-  box.remove();return samples;
+  const pane=port.closest('.thread-pane'),inner=pane.parentElement;
+  const canvas=[box,inner,pane],protectedNodes=[other,pane.nextElementSibling,footer.firstChild];
+  const rect=e=>e.getBoundingClientRect(),bg=e=>getComputedStyle(e).backgroundColor;
+  const samples=[];
+  for(const dark of [false,true]){
+   (${paintShell.toString()})({palette:dark?{r:20,g:22,b:28,dark}:{r:239,g:240,b:245,dark}});
+   document.body.append(box,other);
+   const native=dark?'rgb(18, 18, 18)':'rgb(255, 255, 255)';
+   for(const e of [...canvas,...protectedNodes])e.style.backgroundColor=native;
+   for(const [width,height,composer]of [[968,735,60],[700,530,164],[420,414,96],[420,414,48]]){
+    box.style.width=width+'px';box.style.height=height+'px';
+    footer.firstChild.style.height=composer+'px';
+    port.scrollTop=0;
+    const top=rect(list).top-rect(box).top;
+    port.scrollTop=180;
+    const scrolled=rect(port).top-rect(list).top;
+    port.scrollTop=port.scrollHeight;
+    samples.push({width,height,composer,dark,clear:canvas.every(e=>bg(e)==='rgba(0, 0, 0, 0)'),
+     retained:protectedNodes.every(e=>bg(e)===native),top,scrolled,gap:rect(footer).top-rect(list).bottom});
+   }
+   box.remove();other.remove();
+  }
+  return samples;
  })()`);
- assert.deepEqual(dotLayout,[[112,8,8,60],[112,8,8,164],[112,8,8,48]]);
+ for(const sample of dotLayout){
+  assert.deepEqual(sample,{...sample,clear:true,retained:true,top:112,scrolled:180,gap:8});
+ }
  const materialResults=[];
  await c.evaluate(`(()=>{const d=document.createElement('div');d.id='settings-fixture';d.innerHTML='<div role="dialog" class="settings-dialog"><div data-settings-panel><div class="group/settings"><div class="rounded-2xl border" id="account-card"></div></div></div></div><div class="group/settings"><div class="rounded-2xl border" id="legacy-settings-card"></div></div>';document.body.append(d);return true})()`);
  // Reproduce real composer + change-card structure, including the native /50
@@ -235,5 +251,5 @@ try{
  await c.evaluate('document.querySelector(".absolute").classList.remove("bottom-0");true');
  assert.equal((await measure()).footer,'rgb(230, 234, 239)');
  await c.evaluate('('+clearShell.toString()+')();true');assert.equal(await c.evaluate('!!window.__cwbTranscriptPaint||!!document.querySelector("[data-cwb-transcript-content],[data-cwb-separated-scroll]")||!!document.getElementById("codex-wallpaper-bridge-style")'),false);
- console.log(JSON.stringify({kind:'isolated-chromium-theme-hydration',results,materialResults,portalResults,layoutResults,streamingPaintAndCleanup:true},null,2));
+ console.log(JSON.stringify({kind:'isolated-chromium-theme-hydration',results,dotLayout,materialResults,portalResults,layoutResults,streamingPaintAndCleanup:true},null,2));
 }finally{c?.close();browser?.kill()}
