@@ -41,6 +41,27 @@ export function normalizeLibrary(settings){
 export function createActions(root,settings,apply,applyAppearance=apply,services={}){
  const uploads=new Map(),catalog=createEngineCatalog(),confirmations=new Map(),jobs=createImportJobs({progress:services.onImportProgress});
  const assertCurrent=()=>services.assertSelectionCurrent?.();
+ // Paint live, but keep the exact pre-edit values (including separate light/dark
+ // tints) so another action can never persist a rejected appearance.
+ const commitAppearance=async patch=>{
+  const previous=Object.keys(patch).map(key=>[key,Object.hasOwn(settings,key),settings[key]]);
+  Object.assign(settings,patch);
+  try{
+   await applyAppearance();
+   await saveConfig(root,settings);
+  }catch(error){
+   for(const [key,present,value]of previous){
+    if(present)settings[key]=value;
+    else delete settings[key];
+   }
+   try{await applyAppearance();}
+   catch(restore){
+    throw Object.assign(Error(error.message+'。外观恢复未完成：'+restore.message,{cause:error}),{code:error.code});
+   }
+   throw error;
+  }
+  return {config:settings};
+ };
  const saveSelection=async(entry,{manual=true,onlyIfChanged=false}={})=>{
   const group=manual&&libraryGroups(settings.library,entry.id).find(group=>group.id===entry.id);
   const preferred=group?group.entries.filter(variant=>variant.preferredRenderer===true):[];
@@ -329,14 +350,16 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
   }
   if(req.action==='system-media-control'){if(typeof services.controlMedia!=='function')throw Error('系统媒体未启用');if(typeof req.sourceId!=='string'||!req.sourceId||req.sourceId.length>200)throw Error('播放器身份已失效，请等待媒体信息刷新');await services.controlMedia(req.command,req.sourceId);return {message:'已向当前播放器执行操作。'};}
   if(req.action==='visual'){
-   const previous=settings.visual;settings.visual=sanitizeVisual({...previous,...req.values});try{await applyAppearance();await saveConfig(root,settings);}catch(error){settings.visual=previous;await applyAppearance();throw error;}return {config:settings};
+   return commitAppearance({visual:sanitizeVisual({...settings.visual,...req.values})});
   }
   if(req.action==='preset-export'){const name=String(req.name||'我的外观').trim().slice(0,80)||'我的外观';return {preset:JSON.stringify({format:'codex-wallpaper-appearance',version:1,name,appearance:appearanceSnapshot(settings)},null,2)};}
   if(req.action==='preset-save'||req.action==='preset-import'){
    const preset=req.action==='preset-import'?parsePreset(req.json):{name:String(req.name||'我的外观').trim().slice(0,80)||'我的外观',appearance:appearanceSnapshot(settings)};if(settings.presets.length>=50)throw Error('最多保存50个外观预设');const entry={id:randomUUID(),...preset};settings.presets.push(entry);try{await saveConfig(root,settings);}catch(error){settings.presets.pop();throw error;}return {config:settings,message:'外观预设已保存，未切换当前外观。'};
   }
   if(req.action==='preset-apply'){
-   const preset=settings.presets.find(p=>p.id===req.presetId);if(!preset)throw Error('预设不存在');const checked=parsePreset(JSON.stringify({format:'codex-wallpaper-appearance',version:1,...preset})),previous=appearanceSnapshot(settings);Object.assign(settings,checked.appearance);try{await applyAppearance();await saveConfig(root,settings);}catch(error){Object.assign(settings,previous);await applyAppearance();throw error;}return {config:settings,message:'已应用整套外观；壁纸和素材库保持不变。'};
+   const preset=settings.presets.find(p=>p.id===req.presetId);if(!preset)throw Error('预设不存在');const checked=parsePreset(JSON.stringify({format:'codex-wallpaper-appearance',version:1,...preset}));
+   await commitAppearance(checked.appearance);
+   return {config:settings,message:'已应用整套外观；壁纸和素材库保持不变。'};
   }
   if(req.action==='preset-delete'){const index=settings.presets.findIndex(p=>p.id===req.presetId);if(index<0)throw Error('预设不存在');const [removed]=settings.presets.splice(index,1);try{await saveConfig(root,settings);}catch(error){settings.presets.splice(index,0,removed);throw error;}return {config:settings};}
   if(req.action==='library-visibility'){
@@ -538,13 +561,12 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
   }
   if(req.action==='appearance'){
    if(!Number.isFinite(req.darkOverlay)||req.darkOverlay<.25||req.darkOverlay>.85)throw Error('遮罩浓度无效');
-   settings.darkOverlay=settings.lightOverlay=req.darkOverlay;settings.pauseOnBlur=!!req.pauseOnBlur;await applyAppearance();await saveConfig(root,settings);return {config:settings};
+   return commitAppearance({darkOverlay:req.darkOverlay,lightOverlay:req.darkOverlay,pauseOnBlur:!!req.pauseOnBlur});
   }
   if(req.action==='surface-sync'){
    const keys=['code','embedded'];
    if(!keys.includes(req.region)||typeof req.enabled!=='boolean')throw Error('分区设置无效');
-   const previous={...settings.surfaceSync};settings.surfaceSync={...previous,[req.region]:req.enabled};
-   try{await applyAppearance();await saveConfig(root,settings)}catch(error){settings.surfaceSync=previous;await applyAppearance();throw error}
+   await commitAppearance({surfaceSync:{...settings.surfaceSync,[req.region]:req.enabled}});
    return {config:settings,message:'已即时切换并保存；关闭开关可恢复该分区原生底色。'};
   }
   if(req.action==='select')return selectWallpaper(c,req.selectedId,true);
@@ -603,8 +625,8 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
   return {search,result};
  };
  const commitEngineSearch=async search=>{
+  await saveConfig(root,{...settings,engineSearch:search});
   settings.engineSearch=search;
-  await saveConfig(root,settings);
  };
  const pickEngineFolder=async()=>{
   if(services.pickFolder)return services.pickFolder(settings.engineSearch?.folder||'');

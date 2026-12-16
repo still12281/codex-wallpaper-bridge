@@ -214,8 +214,14 @@ async function applyAppearance(){
  const {paintShell}=await import('./wallpaper-style.mjs?v='+(await stat(path.join(codeRoot,'wallpaper-style.mjs'))).mtimeMs);
  const {decorateShell}=await import('./upstream-adapters.mjs?v='+(await stat(path.join(codeRoot,'upstream-adapters.mjs'))).mtimeMs);
  for(const c of sessions.values())await syncStartup(c);
- for(const c of sessions.values())await c.evaluate('(()=>{const config='+JSON.stringify(settings)+';window.__cwbDecorate='+decorateShell.toString()+';window.__codexWallpaperBridge?.setPauseOnBlur?.(config.pauseOnBlur);document.getElementById("codex-wallpaper-controls")?.__cwbRenderConfig?.(config);return ('+paintShell.toString()+')('+JSON.stringify(displaySettings(settings))+')})()');
- await automaticSurfaces?.refresh();
+ // A disconnected window must not prevent rollback in other windows.
+ let failure;
+ const paint='(()=>{const config='+JSON.stringify(settings)+';window.__cwbDecorate='+decorateShell.toString()+';window.__codexWallpaperBridge?.setPauseOnBlur?.(config.pauseOnBlur);window.__cwbPanelHost?.__cwbRenderConfig?.(config);return ('+paintShell.toString()+')('+JSON.stringify(displaySettings(settings))+')})()';
+ for(const c of sessions.values()){
+  try{await c.evaluate(paint);}catch(error){failure??=error;}
+ }
+ try{await automaticSurfaces?.refresh();}catch(error){failure??=error;}
+ if(failure)throw failure;
 }
 function activeWallpaperKey(){const entry=settings.library.find(e=>e.id===settings.selectedId);return wallpaperRenderKey(entry,entry?.mode==='webwallgl'?!!settings.systemMedia?.audio:null);}
 function assertSelectionCurrent(){

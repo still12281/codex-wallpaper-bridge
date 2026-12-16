@@ -528,13 +528,13 @@
     },
     {
       "path": "src/video-cdp-host.mjs",
-      "utf8Bytes": 63556,
-      "sha256": "2c3f6a0dd0086c6d621e23dd68b8b3bc3da9e5e66f61d27d44ddd30ebfb95f32"
+      "utf8Bytes": 63734,
+      "sha256": "6c0d7b92a77436885942e24c934c39205bccfcbb116c42ba123c708c05792c0a"
     },
     {
       "path": "src/wallpaper-actions.mjs",
-      "utf8Bytes": 60334,
-      "sha256": "936369b10d8bd1b0c7ea03782e0dfdc1819ba7b5ae34305bb266233ccfbe73e1"
+      "utf8Bytes": 60557,
+      "sha256": "0f05d1524dd21a8fcad77e735d7a1c1eb790cc028ec3dede53b190702f64e543"
     },
     {
       "path": "src/wallpaper-engine-source.mjs",
@@ -588,8 +588,8 @@
     },
     {
       "path": "test/appearance.test.mjs",
-      "utf8Bytes": 5264,
-      "sha256": "18e7c9556d77da2249fe333854ea30759d562d37d9e09543ae0cc137cd68154a"
+      "utf8Bytes": 8504,
+      "sha256": "7dc2e2d2ced6bd333935afd24d8b91a1b032f55ef771d3a7442b5da110bf71bb"
     },
     {
       "path": "test/automatic-surfaces-integration.mjs",
@@ -888,8 +888,8 @@
     },
     {
       "path": "test/rotation-host-integration.mjs",
-      "utf8Bytes": 10973,
-      "sha256": "710a609dc8498b4379350688374a149c8fd64a9328c42607b8a490426c627790"
+      "utf8Bytes": 12499,
+      "sha256": "bce10f9638196c8b8300a095ce3c9d8be51641d973418819c97168244e3af8bc"
     },
     {
       "path": "test/run-regression.mjs",

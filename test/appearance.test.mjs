@@ -1,11 +1,66 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp} from 'node:fs/promises';
+import {mkdtemp,mkdir,readFile,rename} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {defaultSettings} from '../src/runtime-paths.mjs';
 import {createActions} from '../src/wallpaper-actions.mjs';
 import {parsePreset,nextRotation,rotationCandidates} from '../src/appearance-model.mjs';
+const change={action:'appearance',darkOverlay:.75,pauseOnBlur:false};
+const rotation={action:'rotation-config',enabled:false,intervalSeconds:90,order:'sequential',ids:[]};
+const values=({darkOverlay,lightOverlay,pauseOnBlur})=>[darkOverlay,lightOverlay,pauseOnBlur];
+
+for(const failure of ['apply','write','replace']){
+ test('failed appearance '+failure+' restores each overlay and pause before a later save',async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'cwb-appearance-'));
+  const settings={...defaultSettings(),darkOverlay:.4,lightOverlay:.32,pauseOnBlur:true};
+  const paints=[],actions=createActions(root,settings,async()=>{},async()=>{
+   paints.push(values(settings));
+   if(failure==='apply'&&paints.length===1)throw Error('paint failed');
+  });
+  // A directory at the temporary or final path rejects the corresponding fs operation.
+  const blocked=path.join(root,failure==='write'?'settings.next.json':'settings.json');
+  if(failure!=='apply')await mkdir(blocked);
+  await assert.rejects(actions({},change),error=>failure==='apply'?error.message==='paint failed':error.syscall===(failure==='write'?'open':'rename'));
+  if(failure!=='apply')await rename(blocked,path.join(root,'unblocked'));
+  const saved=await actions({},rotation);
+  const disk=JSON.parse(await readFile(path.join(root,'settings.json'),'utf8'));
+  assert.deepEqual(values(disk),[.4,.32,true]);
+  assert.deepEqual(values(saved.config),values(disk));
+  assert.deepEqual(paints,[[.75,.75,false],values(disk)]);
+  await actions({},change);
+  assert.deepEqual(values(JSON.parse(await readFile(path.join(root,'settings.json'),'utf8'))),[.75,.75,false]);
+ });
+}
+
+test('an incomplete repaint keeps the original error and reports both failures',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'cwb-repaint-')),settings=defaultSettings();
+ const original=Object.assign(Error('first paint failed'),{code:'TEST_PAINT'});
+ const actions=createActions(root,settings,async()=>{},async()=>{throw settings.pauseOnBlur?Error('second paint failed'):original});
+ await assert.rejects(actions({},change),error=>{
+  assert.equal(error.cause,original);
+  assert.equal(error.code,original.code);
+  assert.match(error.message,/first paint failed.*恢复未完成.*second paint failed/);
+  return true;
+ });
+ assert.deepEqual(values(settings),[.4,.4,true]);
+});
+
+test('unsaved catalog preferences cannot leak into a later rotation save',async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),'cwb-search-')),settings=defaultSettings();
+ const initial=settings.engineSearch,search={scope:'folder',folder:'fixture',kind:'media'};
+ const actions=createActions(root,settings,async()=>{},undefined,{searchCatalog:async()=>({wallpapers:[]})});
+ const blocked=path.join(root,'settings.next.json');
+ await mkdir(blocked);
+ await assert.rejects(actions({},{action:'engine-list',...search}),{syscall:'open'});
+ assert.deepEqual(settings.engineSearch,initial);
+ await rename(blocked,path.join(root,'unblocked'));
+ await actions({},rotation);
+ assert.deepEqual(JSON.parse(await readFile(path.join(root,'settings.json'),'utf8')).engineSearch,initial);
+ await actions.commitEngineSearch(search);
+ assert.deepEqual(settings.engineSearch,search);
+});
+
 test('portable presets exclude local libraries and reject unsupported appearance fields',async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'cwb-presets-')),settings=defaultSettings();settings.library=[{id:'private',projectRoot:'private-project-reference'}];let fail=false;const actions=createActions(root,settings,async()=>{},async()=>{if(fail){fail=false;throw Error('failed apply');}});
  await actions({}, {action:'visual',values:{glassBlur:12,fxEnabled:true}});const exported=await actions({}, {action:'preset-export',name:'Portable'});assert(!exported.preset.includes('private'));const decoded=JSON.parse(exported.preset);assert.equal(parsePreset(exported.preset).appearance.visual.glassBlur,12);

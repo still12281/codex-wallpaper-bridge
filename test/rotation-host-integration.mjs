@@ -1,5 +1,5 @@
 // Actual host/queue and isolated browser. Never connects to the user's Codex.
-import {mkdtemp,mkdir,writeFile,readFile} from 'node:fs/promises';import path from 'node:path';import os from 'node:os';import {spawn,execFile} from 'node:child_process';import {promisify} from 'node:util';import {createServer} from 'node:net';import {pathToFileURL} from 'node:url';import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,readFile,rename} from 'node:fs/promises';import path from 'node:path';import os from 'node:os';import {spawn,execFile} from 'node:child_process';import {promisify} from 'node:util';import {createServer} from 'node:net';import {pathToFileURL} from 'node:url';import assert from 'node:assert/strict';
 import {connectCdp} from '../src/cdp-client.mjs';import {defaultSettings,findFFmpeg,getDataRoot} from '../src/runtime-paths.mjs';
 import {describeProject} from '../src/realtime-source.mjs';
 const temp=await mkdtemp(path.join(os.tmpdir(),'cwb-rotation-host-')),data=path.join(temp,'data'),project=path.join(temp,'scene');await mkdir(data);await mkdir(path.join(data,'media'));await mkdir(project);
@@ -21,6 +21,28 @@ try{
  await until(()=>c.evaluate('!!window.__cwbPanelHost&&!!window.__codexWallpaperBridge?.ready'));
  await c.evaluate('window.__r={pending:new Map(),seq:2000000,reply:window.__cwbReply};window.__cwbReply=(id,value)=>{const p=__r.pending.get(id);if(p){__r.pending.delete(id);p(value);}else __r.reply(id,value);};__r.rpc=req=>new Promise(resolve=>{const id=++__r.seq;__r.pending.set(id,resolve);window.__codexWallpaperSend(JSON.stringify({...req,id,token:window.__cwbPanelHost.__cwbToken}));});true');
  const rpc=async req=>{const v=await c.call('Runtime.evaluate',{expression:'__r.rpc('+JSON.stringify(req)+')',awaitPromise:true,returnByValue:true});const value=v.result?.value;assert(value?.ok,JSON.stringify(value||v.exceptionDetails));return value;};
+ // Exercise the real panel, host reply and paint after a rejected settings write.
+ const appearance=()=>c.evaluate(`(()=>{
+  const field=id=>window.__cwbPanelHost.shadowRoot.getElementById(id);
+  return [field('shade').value,field('opacity').value,field('pause').checked,
+   document.getElementById('codex-wallpaper-bridge-layer').shadowRoot.querySelector('[data-cwb-shade]').style.backgroundColor];
+ })()`);
+ const before=await appearance();
+ const blocked=path.join(data,'settings.next.json');
+ await mkdir(blocked);
+ await c.evaluate(`(()=>{
+  const field=id=>window.__cwbPanelHost.shadowRoot.getElementById(id);
+  field('toggle').click();field('cwb-tab-appearance').click();
+  field('shade').value='75';field('pause').click();
+ })()`);
+ await until(()=>c.evaluate('window.__cwbPanelHost.shadowRoot.getElementById("error-message").textContent.includes("settings.next.json")'));
+ assert.deepEqual(await appearance(),before);
+ await c.evaluate('window.__cwbPanelHost.shadowRoot.getElementById("error-dismiss").click();window.__cwbPanelHost.shadowRoot.querySelector("dialog").close();true');
+ await rename(blocked,path.join(data,'unblocked'));
+ await rpc({action:'rotation-config',enabled:false,intervalSeconds:90,order:'sequential',ids:[]});
+ const saved=JSON.parse(await readFile(path.join(data,'settings.json'),'utf8'));
+ assert.deepEqual([saved.darkOverlay,saved.lightOverlay,saved.pauseOnBlur],[settings.darkOverlay,settings.lightOverlay,settings.pauseOnBlur]);
+ report.failedAppearanceRestoresPanelAndPage=true;
  const next=await rpc({action:'rotation-next'});assert.equal(next.config.selectedId,'gpu');assert.equal(await c.evaluate('window.__codexWallpaperBridge.mode'),'webwallgl');report.manualNextStartsSavedGpu=true;
  await rpc({action:'select',selectedId:'a'});assert.equal(await c.evaluate('document.querySelectorAll("[data-cwb-renderer-id]").length'),0);report.gpuCleanedOnMediaReturn=true;
  // Force foreground/background only inside this generated test document.
