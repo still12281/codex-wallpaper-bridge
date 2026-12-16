@@ -1,5 +1,5 @@
 import {createReadStream,constants} from 'node:fs';
-import {readFile,writeFile,mkdir,rename,rm,copyFile,readdir,lstat} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,rename,rm,rmdir,copyFile,readdir,lstat} from 'node:fs/promises';
 import {createHash,randomUUID} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import path from 'node:path';
@@ -56,15 +56,72 @@ async function reuseInstaller(directory,selected,expected,temp){
  }
  return false;
 }
+const alive=pid=>{if(!Number.isSafeInteger(pid)||pid<1)return true;try{process.kill(pid,0);return true;}catch(error){return error.code!=='ESRCH';}};
+const busy=error=>['EPERM','EACCES','EBUSY'].includes(error.code);
+const optional=async file=>{
+ try{return await readFile(file,'utf8');}catch(error){if(error.code!=='ENOENT')throw error;return null;}
+};
+const optionalRecord=async file=>{
+ const raw=await optional(file);
+ if(raw===null)return null;
+ const record=JSON.parse(raw);
+ if(!record||typeof record!=='object'||Array.isArray(record))throw new SyntaxError();
+ return record;
+};
+// Serialize pointer changes across hosts, including the compare/remove in forget.
+// Publish a nonempty directory atomically. A crashed owner's unique marker is
+// safe to unlink even if another host has already acquired the lock.
+async function changeActive(folder,change){
+ await mkdir(folder,{recursive:true});
+ const lock=path.join(folder,'active.lock'),token=process.pid+'-'+randomUUID();
+ let mine=lock+'-'+token;
+ await mkdir(mine);
+ try{
+  await writeFile(path.join(mine,token),'');
+  for(const wait of [0,15,35,75,150,250]){
+   if(wait)await delay(wait);
+   try{await rename(mine,lock);mine=lock;break;}
+   catch(error){if(!busy(error)&&!['EEXIST','ENOTEMPTY'].includes(error.code))throw error;}
+   const entries=await readdir(lock).catch(error=>{if(error.code==='ENOENT')return [];throw error;});
+   const owner=entries.length===1&&entries[0].match(/^(\d+)-([a-f0-9-]+)$/);
+   if(entries.length){
+    if(!owner||!operationId.test(owner[2])||alive(Number(owner[1])))continue;
+    await rm(path.join(lock,entries[0]),{force:true});
+   }
+   await rmdir(lock).catch(()=>{}); // Only an empty lock can be removed.
+  }
+  if(mine!==lock)throw Error('更新记录正被占用，请稍后重试。');
+  return await change();
+ }finally{
+  await rm(path.join(mine,token),{force:true});
+  await rmdir(mine).catch(()=>{});
+ }
+}
+async function readActive(file){
+ for(const wait of [0,25,75]){
+  if(wait)await delay(wait);
+  try{
+   const raw=await optional(file);
+   if(raw===null)return null;
+   let saved;
+   try{saved=JSON.parse(raw);}catch(error){if(!(error instanceof SyntaxError))throw error;}
+   if(typeof saved?.id==='string'&&operationId.test(saved.id)&&typeof saved.version==='string'&&stable.test(saved.version)&&Number.isFinite(saved.createdAt))return {saved};
+   if(wait===75)return {invalid:true,saved};
+  }catch(error){if(!busy(error)||wait===75)throw error;}
+ }
+}
 export function createBridgeUpdater({root,currentVersion,request=fetch,launch,now=Date.now}){
  let release=null,checking=null,operation=null,lastCheck=0;
  let statusIO=Promise.resolve();
  let state={currentVersion,phase:'idle',available:false};
- const activeFile=path.join(root,'updates','active.json');
+ const folder=path.join(root,'updates'),activeFile=path.join(folder,'active.json');
+ let recordIssue=false,polling=null;
  const snapshot=()=>({...state});
- const alive=pid=>{if(!Number.isSafeInteger(pid)||pid<1)return true;try{process.kill(pid,0);return true;}catch(error){return error.code!=='ESRCH';}};
  const readRelease=async()=>releaseUpdate(JSON.parse(await download(latest,1024*1024,{request,signal:AbortSignal.timeout(15000)})),currentVersion);
- const forget=async id=>{try{if(JSON.parse(await readFile(activeFile,'utf8')).id===id)await rm(activeFile);}catch(error){if(error.code!=='ENOENT')throw error;}};
+ const forget=id=>changeActive(folder,async()=>{
+  const record=await readActive(activeFile);
+  if(record&&!record.invalid&&record.saved.id===id)await rm(activeFile);
+ });
  // Keep this process's status polls from holding the file open during replace.
  const accessStatus=task=>{
   const result=statusIO.then(task);
@@ -74,22 +131,55 @@ export function createBridgeUpdater({root,currentVersion,request=fetch,launch,no
  const readStatusFile=file=>accessStatus(async()=>JSON.parse(await readFile(file,'utf8')));
  const saveResult=(op,phase,message)=>accessStatus(async()=>{
   const temp=op.statusFile+'.next-'+randomUUID();
-  await writeFile(temp,JSON.stringify({id:op.id,phase,message}));
+  await writeFile(temp,JSON.stringify({id:op.id,ownerPid:op.ownerPid,phase,message}));
   try{
    // The separate installer process or a scanner can still hold the file.
    const waits=[0,25,75,150,250];
    for(const wait of waits){
     if(wait)await delay(wait);
     try{await rename(temp,op.statusFile);return;}
-    catch(error){if(process.platform!=='win32'||!['EPERM','EACCES','EBUSY'].includes(error.code)||wait===waits.at(-1))throw error;}
+    catch(error){if(process.platform!=='win32'||!busy(error)||wait===waits.at(-1))throw error;}
    }
   }catch(error){await rm(temp,{force:true}).catch(()=>{});throw error;}
  });
- const readInstallerResult=async op=>{
-  const file=path.join(path.dirname(op.statusFile),'setup-complete');
-  try{return (await readFile(file,'utf8')).trim()===op.id;}
-  catch(error){if(error.code!=='ENOENT')throw error;return false;}
- };
+ const readInstallerResult=async op=>(await optional(path.join(path.dirname(op.statusFile),'setup-complete')))?.trim()===op.id;
+ // A damaged pointer cannot identify the running attempt. Look only in local
+ // UUID folders and bind every status, PID and completion receipt to its ID.
+ const repairActive=()=>changeActive(folder,async()=>{
+  const record=await readActive(activeFile);
+  if(!record?.invalid)return record;
+  const unknown=Error('更新记录损坏，无法确认上次安装是否结束。请检查 updates 下的安装日志，已阻止重复安装。');
+  const saved=record.saved;
+  let matched=false;
+  for(const entry of await readdir(folder,{withFileTypes:true})){
+   const id=entry.name;
+   if(!operationId.test(id))continue;
+   if(!entry.isDirectory())throw unknown;
+   const file=name=>path.join(folder,id,name);
+   const receipt=await optional(file('setup-complete'));
+   const result=receipt===null?await optionalRecord(file('status.json')):null;
+   if(saved?.id===id)matched=true;
+   if(receipt?.trim()===id||(result?.id===id&&result.phase==='installed')){
+    const request=await optionalRecord(file('request.json'));
+    const version=request?.id===id&&path.win32.basename(String(request.installer)).match(/^CodexWallpaperBridge-(\d+\.\d+\.\d+)-Setup\.exe$/)?.[1];
+    if(!version||!stable.test(version))throw unknown;
+    if(newerVersion(version,currentVersion))return {installed:version};
+    continue;
+   }
+   if(receipt!==null||result?.id!==id)throw unknown;
+   const runner=await optionalRecord(file('runner.json'));
+   if(runner){
+    if(runner.id!==id||alive(runner.pid))throw unknown;
+    if(await optional(file('setup-complete'))!==null)throw unknown; // Published during this scan. Re-evaluate on retry.
+   }else if(result.phase!=='error'){
+    if(result.phase!=='downloading'||alive(result.ownerPid)||(await optional(file('request.json')))!==null)throw unknown;
+   }
+  }
+  if(!matched&&(operationId.test(saved?.id)||(saved?.ownerPid!=null&&alive(saved.ownerPid))))throw unknown;
+  const backup='active.corrupt-'+randomUUID()+'.json';
+  await rename(activeFile,path.join(folder,backup));
+  throw Error('更新记录损坏，原文件已保存到 updates/'+backup+'。请重新检查更新。');
+ });
  const installError=async(op,code)=>{
   const directory=path.dirname(op.statusFile),backend=path.join(directory,'setup-backend.log');
   const component=await readFile(path.join(directory,'setup-failure-component'),'utf8').catch(()=>null);
@@ -102,33 +192,51 @@ export function createBridgeUpdater({root,currentVersion,request=fetch,launch,no
   if(!operation&&state.phase!=='installed'&&(force||!lastCheck||now()-lastCheck>=60*60*1000))state={...state,phase:'checking',message:'正在检查 GitHub 正式版本…'};
   await status();
   if(checking)return checking;
-  if(operation||state.phase==='installed'||(!force&&lastCheck&&now()-lastCheck<60*60*1000))return snapshot();
+  if(recordIssue||operation||state.phase==='installed'||(!force&&lastCheck&&now()-lastCheck<60*60*1000))return snapshot();
   state={...state,phase:'checking',message:'正在检查 GitHub 正式版本…'};
   checking=(async()=>{try{
-   release=await readRelease();lastCheck=now();
+   release=await readRelease();if(operation||recordIssue||state.phase==='installed')return snapshot();lastCheck=now();
    state={currentVersion,phase:'idle',available:release.available,latestVersion:release.version,releaseUrl:release.releaseUrl,checkedAt:new Date(now()).toISOString()};
-  }catch(error){lastCheck=now();state={...state,phase:'error',message:error.message};}return snapshot();})().finally(()=>{checking=null;});
+  }catch(error){if(!operation&&!recordIssue&&state.phase!=='installed'){lastCheck=now();state={...state,phase:'error',message:error.message};}}return snapshot();})().finally(()=>{checking=null;});
   return checking;
  };
- const status=async()=>{
-  if(!operation)try{
-   const saved=JSON.parse(await readFile(activeFile,'utf8'));
-   if(!operationId.test(saved.id)||!stable.test(saved.version)||!Number.isFinite(saved.createdAt))throw Error('更新任务记录无效。');
+ const status=()=>polling??=poll().catch(error=>{
+  recordIssue=true;lastCheck=0;
+  const message=error instanceof SyntaxError?'更新任务文件损坏，无法确认安装状态，已阻止重复安装。':error.code?'暂时无法访问更新记录（'+error.code+'），请稍后重试。':error.message;
+  state={...state,phase:'error',message};return snapshot();
+ }).finally(()=>{polling=null;});
+ const poll=async()=>{
+  recordIssue=false;
+  if(!operation){
+   let record=await readActive(activeFile);
+   if(record?.invalid)record=await repairActive();
+   if(!record)return snapshot();
+   if(record.installed){state={...state,phase:'installed',latestVersion:record.installed,message:installedMessage};return snapshot();}
+   const {saved}=record;
    if(!newerVersion(saved.version,currentVersion)){await forget(saved.id);return snapshot();}
    if(operation)return snapshot();
    operation={...saved,statusFile:path.join(root,'updates',saved.id,'status.json')};
    state={...state,available:true,latestVersion:saved.version,phase:'installing',message:'正在读取上次更新的状态…'};
-  }catch(error){if(error.code!=='ENOENT'&&!(error instanceof SyntaxError))state={...state,phase:'error',message:error.message};}
+  }
   const reading=operation;
+  let failed=false;
   if(reading?.statusFile)try{
    const result=await readStatusFile(reading.statusFile);
    if(operation===reading&&result.id===reading.id&&['downloading','installing','installed','error'].includes(result.phase)){
     state={...state,phase:result.phase,message:result.message};
-    if(result.phase==='error'){await forget(reading.id);if(operation===reading)operation=null;}
+    failed=result.phase==='error';
    }
   }catch(error){if(error.code!=='ENOENT'&&!(error instanceof SyntaxError)){state={...state,message:'暂时无法读取安装状态：'+error.message};}}
-  if(!reading||operation!==reading||['installed','error'].includes(state.phase))return snapshot();
-  if(reading.runner==='inno'&&state.phase==='installing'){
+  if(!reading?.statusFile||operation!==reading||state.phase==='installed')return snapshot();
+  const runnerFile=path.join(folder,reading.id,'runner.json');
+  // A restored status file can lag behind the handoff to the detached
+  // installer. Losing its former host alone is never proof of installer exit.
+  let abandoned=state.phase==='downloading'&&!alive(reading.ownerPid);
+  if(abandoned&&(await optional(runnerFile)!==null||await optional(path.join(folder,reading.id,'request.json'))!==null)){
+   abandoned=false;
+   state={...state,phase:'installing',message:'正在核对上次安装的进程和回执…'};
+  }
+  if(reading.runner==='inno'&&['installing','error'].includes(state.phase)){
    try{
     const installed=await readInstallerResult(reading);
     if(operation!==reading)return snapshot();
@@ -138,14 +246,25 @@ export function createBridgeUpdater({root,currentVersion,request=fetch,launch,no
     return snapshot();
    }
   }
+  if(failed){
+   const runner=await optionalRecord(runnerFile);
+   if(runner&&(runner.id!==reading.id||alive(runner.pid))){
+    state={...state,phase:'installing',message:'正在确认安装器是否已退出，已阻止重复安装。'};return snapshot();
+   }
+   await forget(reading.id);if(operation===reading)operation=null;
+   return snapshot();
+  }
   const timedOut=now()-reading.createdAt>20*60*1000;
   if(timedOut)state={...state,message:'更新耗时超过 20 分钟，请查看数据目录 updates 下的安装日志。当前任务保留，避免重复安装。'};
-  let abandoned=state.phase==='downloading'&&!alive(reading.ownerPid);
   if(state.phase==='installing'){
-   const runner=await readFile(path.join(root,'updates',reading.id,'runner.json'),'utf8').then(JSON.parse).catch(()=>null);
+   const runner=await optionalRecord(runnerFile);
    if(operation!==reading||state.phase!=='installing')return snapshot();
    abandoned=runner?.id===reading.id&&!alive(runner.pid);
-   if(!runner&&reading.runner==='inno'&&timedOut)abandoned=!alive(reading.ownerPid);
+   // The installer can publish its receipt between the first read and exit.
+   if(abandoned&&reading.runner==='inno'&&await readInstallerResult(reading)){
+    state={...state,phase:'installed',message:installedMessage};return snapshot();
+   }
+   if(!runner&&reading.runner==='inno'&&timedOut&&!alive(reading.ownerPid))state={...state,message:'无法确认安装器是否已退出，请查看 updates 下的安装日志。已阻止重复安装。'};
   }
   if(abandoned){
    const message=reading.runner==='inno'?await installError(reading):'上次更新进程已退出，可重新点击更新。';
@@ -155,18 +274,24 @@ export function createBridgeUpdater({root,currentVersion,request=fetch,launch,no
   return snapshot();
  };
  const start=async()=>{
-  await status();if(operation||state.phase==='installed')return snapshot();
+  await status();if(recordIssue||operation||state.phase==='installed')return snapshot();
   // Recheck before execution; never accept a URL, version or path from the page.
   const id=randomUUID(),directory=path.join(root,'updates',id);
   const op={id,ownerPid:process.pid,createdAt:now(),statusFile:path.join(directory,'status.json'),...(launch?{}:{runner:'inno'})};
-  operation=op;state={...state,phase:'checking',message:'正在核对最新正式版本…'};
-  void (async()=>{let temp;
+  operation={id};state={...state,phase:'checking',message:'正在核对最新正式版本…'};
+  void (async()=>{let temp,claimed=false;
    try{
     const selected=await readRelease();if(!selected.available){release=selected;operation=null;state={currentVersion,phase:'idle',available:false,latestVersion:selected.version};return;}
     op.version=selected.version;
-    await mkdir(directory,{recursive:true});
-    await saveResult(op,'downloading','正在下载并校验安装包…');
-    try{await writeFile(activeFile,JSON.stringify(op),{flag:'wx'});}catch(error){if(error.code!=='EEXIST')throw error;operation=null;await status();return;}
+    await changeActive(folder,async()=>{
+     if(await readActive(activeFile))return;
+     await mkdir(directory);
+     await saveResult(op,'downloading','正在下载并校验安装包…');
+     try{await writeFile(activeFile,JSON.stringify(op),{flag:'wx'});claimed=true;}
+     catch(error){if(error.code!=='EEXIST')throw error;await saveResult(op,'error','已有其他更新任务。');}
+    });
+    if(!claimed){operation=null;state={...state,phase:'error',message:'更新任务已变化，请重新检查。'};await status();return;}
+    operation=op;
     state={...state,latestVersion:selected.version,phase:'downloading',message:'正在下载并校验安装包…'};
     const installer=path.join(directory,selected.name);temp=installer+'.part';
     const checksum=(await download(selected.checksumUrl,4096,{request,signal:AbortSignal.timeout(15000)})).toString('utf8').trim();
@@ -198,9 +323,17 @@ export function createBridgeUpdater({root,currentVersion,request=fetch,launch,no
      });
      await started;
      try{await writeFile(path.join(directory,'runner.json'),JSON.stringify({id,pid:child.pid}),{flag:'wx'});}
+     catch{state={...state,message:'安装器已启动，暂时无法保存进程信息。正在等待安装回执…'};}
      finally{child.unref();}
     }
-   }catch(error){if(temp)await rm(temp,{force:true}).catch(()=>{});await forget(id).catch(()=>{});operation=null;state={...state,phase:'error',message:error.message};}
+   }catch(error){
+    if(temp)await rm(temp,{force:true}).catch(()=>{});
+    if(claimed){
+     await saveResult(op,'error',error.message).catch(()=>{});
+     await forget(id).catch(()=>{});
+    }
+    operation=null;state={...state,phase:'error',message:error.message};
+   }
   })();
   return snapshot();
  };

@@ -368,8 +368,8 @@
     },
     {
       "path": "src/bridge-update.mjs",
-      "utf8Bytes": 14238,
-      "sha256": "d58738e02281cc07b9dcf64d997e68bae2c0a9f4b37611d936344d5d6d4b7220"
+      "utf8Bytes": 20739,
+      "sha256": "7d17a5aeeadc12dcb837605283ce843e36f170163167f300a43af00b9c2d3394"
     },
     {
       "path": "src/browser-web-source.mjs",
@@ -618,8 +618,8 @@
     },
     {
       "path": "test/bridge-update.test.mjs",
-      "utf8Bytes": 9243,
-      "sha256": "fa19ccee8da2e224d1abbbc7c4b951102f118cb6efad55fd067627cc17fd1706"
+      "utf8Bytes": 15364,
+      "sha256": "8dc1860fc570999be4109f251719c486e31e8cabbdab8f4c88f21a7a89d6719d"
     },
     {
       "path": "test/browser-web-integration.mjs",

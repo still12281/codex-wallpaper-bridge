@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,writeFile,readdir} from 'node:fs/promises';
+import {mkdtemp,readFile,writeFile,readdir,mkdir,rename} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -15,8 +15,8 @@ test('release metadata binds stable version, exact repository, name, size and ch
  assert.equal(releaseUpdate(release(),'0.2.2').available,true);
  for(const mutate of [r=>r.prerelease=true,r=>r.assets.pop(),r=>r.assets[0].size=200*1024*1024,r=>r.assets[0].browser_download_url='https://example.com/run.exe',r=>r.tag_name='v0.3.0/evil']){const r=release();mutate(r);assert.throws(()=>releaseUpdate(r,'0.2.2'));}
 });
-async function fixture({badHash=false,truncate=false,redirect=false,failLaunch=false}={}){
- const root=await mkdtemp(path.join(os.tmpdir(),'cwb-update-'));let requests=0,downloads=0,launches=0,requestFile;
+async function fixture({root,badHash=false,truncate=false,redirect=false,failLaunch=false}={}){
+ root??=await mkdtemp(path.join(os.tmpdir(),'cwb-update-'));let requests=0,downloads=0,launches=0,requestFile;
  const updater=createBridgeUpdater({root,currentVersion:'0.2.2',request:async url=>{
   requests++;if(redirect)return new Response(null,{status:302,headers:{location:'https://example.com/installer'}});
   if(url.endsWith('/latest'))return Response.json(release());
@@ -99,6 +99,98 @@ test('an Inno receipt survives host restart and is bound to its operation',async
  const receipt=path.join(path.dirname(request.statusFile),'setup-complete');
  await writeFile(receipt,'wrong-operation');
  assert.equal((await restarted.status()).phase,'installing');
+ await writeFile(request.statusFile,JSON.stringify({id:request.id,phase:'error',message:'stale error'}));
+ await writeFile(path.join(path.dirname(request.statusFile),'runner.json'),JSON.stringify({id:request.id,pid:process.pid}));
+ assert.equal((await restarted.status()).phase,'installing');
  await writeFile(receipt,request.id);
  assert.equal((await restarted.status()).phase,'installed');
+});
+
+test('empty, truncated and invalid pointers are preserved once, then retry performs normal verification',async()=>{
+ for(const damaged of ['', '{"id":', '{}','null']){
+  const f=await fixture(),folder=path.join(f.root,'updates'),active=path.join(folder,'active.json');
+  await mkdir(folder);await writeFile(active,damaged);
+  const state=await f.updater.check(true);
+  assert.equal(state.phase,'error');assert.match(state.message,/已保存到 updates\/active\.corrupt-/);assert.equal(f.requests,0);
+  const [backup]=await readdir(folder);
+  assert.equal(await readFile(path.join(folder,backup),'utf8'),damaged);
+  const other=await fixture({root:f.root});
+  await Promise.all([f.updater.start(),f.updater.start(),other.updater.start()]);
+  await wait(async()=>(await f.updater.status()).phase==='installing'&&(await other.updater.status()).phase==='installing'&&f.launches+other.launches);
+  assert.equal(f.launches+other.launches,1);assert.equal(f.downloads+other.downloads,1);
+  assert.equal((await readdir(folder)).filter(n=>n.startsWith('active.corrupt-')).length,1);
+  assert.equal(JSON.parse(await readFile(f.requestFile||other.requestFile,'utf8')).sha256,digest);
+ }
+});
+test('a transient partial write settles without quarantine and a busy lock is never taken over',async()=>{
+ const f=await fixture();await f.updater.start();await wait(()=>f.launches);
+ const folder=path.join(f.root,'updates'),active=path.join(folder,'active.json'),saved=await readFile(active,'utf8');
+ const other=await fixture({root:f.root});
+ await writeFile(active,'{');
+ const reading=other.updater.start();
+ await new Promise(resolve=>setTimeout(resolve,20));
+ await writeFile(active,saved);
+ assert.equal((await reading).phase,'installing');assert.equal(other.requests,0);
+ assert(!(await readdir(folder)).some(n=>n.startsWith('active.corrupt-')));
+ const g=await fixture(),lock=path.join(g.root,'updates','active.lock');
+ await mkdir(lock,{recursive:true});
+ const owner=path.join(lock,process.pid+'-'+JSON.parse(saved).id);
+ await writeFile(owner,'');
+ await g.updater.start();
+ await wait(async()=>/占用/.test((await g.updater.status()).message));
+ assert.equal(g.downloads,0);assert.equal(await readFile(owner,'utf8'),'');
+ await rename(owner,path.join(lock,'2147483647-'+JSON.parse(saved).id));
+ await g.updater.start();await wait(()=>g.launches);assert.equal(g.launches,1);
+});
+test('damaged pointers block active and unknown installers and honor only a matching completion receipt',async()=>{
+ const f=await fixture();await f.updater.start();await wait(()=>f.launches);
+ const request=JSON.parse(await readFile(f.requestFile,'utf8')),folder=path.dirname(f.requestFile);
+ const active=path.join(f.root,'updates','active.json'),runner=path.join(folder,'runner.json'),receipt=path.join(folder,'setup-complete');
+ const other=await fixture({root:f.root});
+ await writeFile(active,'{');
+ for(const marker of [null,{id:request.id,pid:process.pid},{id:'foreign',pid:2147483647}]){
+  if(marker)await writeFile(runner,JSON.stringify(marker));
+  assert.match((await other.updater.start()).message,/阻止重复安装/);
+  assert.equal(await readFile(active,'utf8'),'{');
+ }
+ await writeFile(runner,JSON.stringify({id:request.id,pid:2147483647}));
+ await writeFile(receipt,'foreign');
+ assert.match((await other.updater.check(true)).message,/阻止重复安装/);
+ await writeFile(receipt,request.id);
+ assert.equal((await other.updater.start()).phase,'installed');assert.equal(other.requests,0);
+});
+test('an obsolete download status cannot release a live installer after the owner exits',async()=>{
+ const f=await fixture();await f.updater.start();await wait(()=>f.launches);
+ const {id,statusFile}=JSON.parse(await readFile(f.requestFile,'utf8'));
+ const active=path.join(f.root,'updates','active.json'),op=JSON.parse(await readFile(active,'utf8'));
+ await writeFile(active,JSON.stringify({...op,runner:'inno',ownerPid:2147483647}));
+ await writeFile(statusFile,JSON.stringify({id,phase:'downloading'}));
+ await writeFile(path.join(path.dirname(statusFile),'runner.json'),JSON.stringify({id,pid:process.pid}));
+ const other=await fixture({root:f.root});
+ assert.equal((await other.updater.start()).phase,'installing');
+ assert.equal(other.requests,0);
+ assert.equal(JSON.parse(await readFile(active,'utf8')).id,id);
+ await writeFile(path.join(path.dirname(statusFile),'setup-complete'),id);
+ assert.equal((await other.updater.status()).phase,'installed');
+});
+
+test('elapsed time and a dead host do not prove a detached installer without a PID has exited',async()=>{
+ const f=await fixture();await f.updater.start();await wait(()=>f.launches);
+ const active=path.join(f.root,'updates','active.json'),op=JSON.parse(await readFile(active,'utf8'));
+ await writeFile(active,JSON.stringify({...op,runner:'inno',ownerPid:2147483647,createdAt:0}));
+ const other=await fixture({root:f.root});
+ assert.match((await other.updater.start()).message,/无法确认安装器/);assert.equal(other.requests,0);
+ assert.equal(JSON.parse(await readFile(active,'utf8')).id,op.id);
+});
+test('a dead matching runner allows recovery and a verified retry after pointer damage',async()=>{
+ const f=await fixture();await f.updater.start();await wait(()=>f.launches);
+ const {id}=JSON.parse(await readFile(f.requestFile,'utf8'));
+ await writeFile(path.join(path.dirname(f.requestFile),'runner.json'),JSON.stringify({id,pid:2147483647}));
+ await writeFile(path.join(f.root,'updates','active.json'),'{');
+ const retry=await fixture({root:f.root});
+ assert.match((await retry.updater.status()).message,/已保存到/);
+ await retry.updater.start();await wait(()=>retry.launches);
+ assert.equal(retry.downloads,0);
+ const request=JSON.parse(await readFile(retry.requestFile,'utf8'));
+ assert.notEqual(request.id,id);assert.equal(request.sha256,digest);
 });
