@@ -528,8 +528,8 @@
     },
     {
       "path": "src/video-cdp-host.mjs",
-      "utf8Bytes": 64049,
-      "sha256": "7b375d9194251569fa5e4753b3cad28ac0cfb6b882c7b2f2432ed506107dbf8f"
+      "utf8Bytes": 64125,
+      "sha256": "315cb2b0e8a64d67f8da6efd93e6653d6f13aa7fbc112954b1dc961a742476bb"
     },
     {
       "path": "src/wallpaper-actions.mjs",

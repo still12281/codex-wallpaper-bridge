@@ -447,6 +447,97 @@ async function mount(c,target,{reconnect=false}={}){c.playbackReading=null;
  await c.evaluate('window.__cwbPendingMedia?.dispose?.();document.getElementById("codex-wallpaper-bridge-pending")?.remove();delete window.__cwbPendingMedia;true');throw Error('Lightweight video did not decode a first frame');
 }
 
+// Searches may read in parallel with playback. Only preference writes join
+// the same ordered queue as selection, automatic rotation and recovery.
+function queueEngineSearch(c,req,reply,fail){
+ c.engineSearchQueue=(c.engineSearchQueue||Promise.resolve()).then(async()=>{
+  try{
+   const {search,result}=await actions.searchEngine(req);
+   await new Promise((resolve,reject)=>{
+    actionQueue=actionQueue.then(async()=>{
+     while((busy||streaming)&&!stopped)await sleep(25);
+     if(stopped){reject(Error('壁纸宿主已停止'));return;}
+     acting=true;
+     try{await actions.commitEngineSearch(search);resolve();}
+     catch(error){reject(error);}
+     finally{acting=false;}
+    });
+   });
+   await reply({ok:true,...result});
+  }catch(error){await fail(error);}
+ });
+}
+
+function announceSelection(c,req){
+ if(!['select','rotation-next','display-renderer'].includes(req.action)&&!actions.isRendererConfirmation(c,req))return null;
+ const ticket=++selectionRevision;
+ rotationAt=Date.now()+(settings.rotation.intervalSeconds||60)*1000;
+ const desired=req.action==='select'?'window.__cwbDesiredWallpaperId='+JSON.stringify(req.selectedId)+';':'';
+ for(const page of sessions.values()){
+  page.evaluate('window.__cwbSelectionStamp='+JSON.stringify(selectionEpoch+':'+ticket)+';'+desired+'true').catch(()=>{});
+ }
+ return ticket;
+}
+
+function queuePanelAction(c,req,reply,fail){
+ let queuedImport;
+ try{queuedImport=actions.beginImport(c,req);}
+ catch(error){void fail(error);return;}
+ if(req.action==='wallpaper-repair')void reply({accepted:true});
+ // Reserve before enqueueing so a newer selection can supersede work in flight.
+ const ticket=announceSelection(c,req);
+ actionQueue=actionQueue.then(async()=>{
+  while(busy||streaming)await sleep(25);
+  if(ticket!==null&&ticket!==selectionRevision){
+   actions.discardQueuedImport(queuedImport);
+   await reply({ok:true,superseded:true});
+   return;
+  }
+  acting=true;activeSelection=ticket??selectionRevision;
+  try{
+   const result=await actions(c,req);
+   await reply({ok:true,...result});
+  }catch(error){
+   if(error.code==='CWB_SELECTION_SUPERSEDED')await reply({ok:true,superseded:true});
+   else await fail(error);
+  }finally{
+   if(['media-relocate','delete','delete-all','delete-batch'].includes(req.action))
+    await Promise.all([...sessions.values()].filter(page=>page!==c).map(syncPanel));
+   await reportMedia(c).catch(()=>{});
+   activeSelection=null;acting=false;
+  }
+ });
+}
+
+function handleBinding(c,targetId,event){
+ let message,req;
+ try{
+  message=JSON.parse(event.data);
+  if(message.method!=='Runtime.bindingCalled'||sessions.get(targetId)!==c)return;
+  const {name,payload}=message.params;
+  if(name!=='__cwbMediaActivitySend'&&name!=='__codexWallpaperSend')return;
+  req=JSON.parse(payload);
+  if(req?.token!==c.token)return;
+  if(name==='__cwbMediaActivitySend'){c.mediaActivity=req;mediaPower.wake();return;}
+ }catch{return;}
+ const reply=result=>c.evaluate('window.__cwbReply?.('+Number(req.id)+','+JSON.stringify(result)+');true').catch(()=>{});
+ const fail=error=>reply({ok:false,error:error.message,code:error.code});
+ // Cancellation and native pickers must not wait behind the work they control.
+ if(req.action==='import-cancel'){
+  void actions(c,req).then(result=>reply({ok:true,...result}),fail);
+  return;
+ }
+ if(req.action==='engine-list'){queueEngineSearch(c,req,reply,fail);return;}
+ if(req.action==='engine-pick-folder'){
+  if(c.pickingFolder){void reply({ok:false,error:'已有文件夹选择窗口正在打开'});return;}
+  c.pickingFolder=true;
+  void actions.pickEngineFolder().then(result=>reply({ok:true,...result}),fail).finally(()=>{c.pickingFolder=false;});
+  return;
+ }
+ queuePanelAction(c,req,reply,fail);
+}
+
+
 async function tick(){
  if(busy||stopped||acting||streaming)return;busy=true;
  const tickRevision=selectionRevision;
@@ -460,7 +551,17 @@ async function tick(){
   for(const target of targets){
    const targetState={targetId:target.id,url:target.url,installed:false,ready:false,phase:'waiting-for-shell'};observations.push(targetState);
    if(!new RegExp('^ws://127\\.0\\.0\\.1:'+port+'/devtools/page/[A-Za-z0-9-]+$').test(target.webSocketDebuggerUrl))continue;
-   let c=sessions.get(target.id);if(!c||c.ws.readyState!==1){c=await connectCdp(target.webSocketDebuggerUrl,{timeoutMs:1250}).catch(error=>{Object.assign(targetState,{phase:"target-reconnecting",error:error.message});return null;});if(!c)continue;sessions.set(target.id,c);c.token=randomUUID();c.ws.addEventListener('close',()=>void actions.disposeOwner(c),{once:true});await c.call('Runtime.addBinding',{name:'__codexWallpaperSend'});c.ws.addEventListener('message',event=>{let e;try{e=JSON.parse(event.data)}catch{return}if(e.method!=='Runtime.bindingCalled')return;if(e.params.name==='__cwbMediaActivitySend'){try{const a=JSON.parse(e.params.payload);if(a.token===c.token&&sessions.get(target.id)===c){c.mediaActivity=a;mediaPower.wake();}}catch{}return;}if(e.params.name!=='__codexWallpaperSend')return;let req;try{req=JSON.parse(e.params.payload)}catch{return}if(req.token!==c.token)return;if(req.action==='import-cancel'){void actions(c,req).then(result=>c.evaluate('window.__cwbReply?.('+Number(req.id)+','+JSON.stringify({ok:true,...result})+');true')).catch(()=>{});return;}if(req.action==='engine-list'){c.engineSearchQueue=(c.engineSearchQueue||Promise.resolve()).then(async()=>{try{const {search,result}=await actions.searchEngine(req);await new Promise((resolve,reject)=>{actionQueue=actionQueue.then(async()=>{while((busy||streaming)&&!stopped)await sleep(25);if(stopped){reject(Error('壁纸宿主已停止'));return;}acting=true;try{await actions.commitEngineSearch(search);resolve();}catch(error){reject(error);}finally{acting=false;}});});await c.evaluate('window.__cwbReply?.('+Number(req.id)+','+JSON.stringify({ok:true,...result})+');true').catch(()=>{});}catch(error){await c.evaluate('window.__cwbReply?.('+Number(req.id)+','+JSON.stringify({ok:false,error:error.message,code:error.code})+');true').catch(()=>{});}});return;}if(req.action==='engine-pick-folder'){if(c.pickingFolder){void c.evaluate('window.__cwbReply?.('+Number(req.id)+','+JSON.stringify({ok:false,error:'已有文件夹选择窗口正在打开'})+');true').catch(()=>{});return;}c.pickingFolder=true;void actions.pickEngineFolder().then(result=>c.evaluate('window.__cwbReply?.('+Number(req.id)+','+JSON.stringify({ok:true,...result})+');true').catch(()=>{}),error=>c.evaluate('window.__cwbReply?.('+Number(req.id)+','+JSON.stringify({ok:false,error:error.message,code:error.code})+');true').catch(()=>{})).finally(()=>{c.pickingFolder=false;});return;}let queuedImport;try{queuedImport=actions.beginImport(c,req);}catch(error){void c.evaluate('window.__cwbReply?.('+Number(req.id)+','+JSON.stringify({ok:false,error:error.message,code:error.code})+');true').catch(()=>{});return;}if(req.action==='wallpaper-repair')void c.evaluate('window.__cwbReply?.('+Number(req.id)+',{accepted:true});true').catch(()=>{});const ticket=['select','rotation-next','display-renderer'].includes(req.action)||actions.isRendererConfirmation(c,req)?++selectionRevision:null;if(ticket!==null){rotationAt=Date.now()+(settings.rotation.intervalSeconds||60)*1000;for(const page of sessions.values())page.evaluate('window.__cwbSelectionStamp='+JSON.stringify(selectionEpoch+':'+ticket)+';'+(req.action==='select'?'window.__cwbDesiredWallpaperId='+JSON.stringify(req.selectedId)+';':'')+'true').catch(()=>{});}actionQueue=actionQueue.then(async()=>{while(busy||streaming)await sleep(25);if(ticket!==null&&ticket!==selectionRevision){actions.discardQueuedImport(queuedImport);await c.evaluate('window.__cwbReply?.('+Number(req.id)+',{ok:true,superseded:true})').catch(()=>{});return;}acting=true;activeSelection=ticket??selectionRevision;try{const result=await actions(c,req);await c.evaluate('window.__cwbReply?.('+Number(req.id)+','+JSON.stringify({ok:true,...result})+')')}catch(error){await c.evaluate('window.__cwbReply?.('+Number(req.id)+','+JSON.stringify(error.code==='CWB_SELECTION_SUPERSEDED'?{ok:true,superseded:true}:{ok:false,error:error.message,code:error.code})+')').catch(()=>{})}finally{if(['media-relocate','delete','delete-all','delete-batch'].includes(req.action))await Promise.all([...sessions.values()].filter(page=>page!==c).map(syncPanel));await reportMedia(c).catch(()=>{});activeSelection=null;acting=false}})})}
+   let c=sessions.get(target.id);
+   if(!c||c.ws.readyState!==1){
+    c=await connectCdp(target.webSocketDebuggerUrl,{timeoutMs:1250}).catch(error=>{
+     Object.assign(targetState,{phase:'target-reconnecting',error:error.message});return null;
+    });
+    if(!c)continue;
+    sessions.set(target.id,c);c.token=randomUUID();
+    c.ws.addEventListener('close',()=>void actions.disposeOwner(c),{once:true});
+    await c.call('Runtime.addBinding',{name:'__codexWallpaperSend'});
+    c.ws.addEventListener('message',event=>handleBinding(c,target.id,event));
+   }
    if(!c.startupNavigationObserved){
     c.startupNavigationObserved=true;
     c.ws.addEventListener('message',event=>{let message;try{message=JSON.parse(event.data)}catch{return;}if(message.method==='Page.frameNavigated'&&!message.params.frame.parentId)requestTargetTick();});
