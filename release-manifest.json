@@ -558,8 +558,8 @@
     },
     {
       "path": "src/wallpaper-style.mjs",
-      "utf8Bytes": 32877,
-      "sha256": "5a6374d905f0ff08ea7ac7b3b81de30c76d1abaa7cdeedf0d63f4d72b940d850"
+      "utf8Bytes": 32820,
+      "sha256": "2bc9daabf44d54aef1fe0b932937f14adc37e4fc760f50725e432b24777f6f01"
     },
     {
       "path": "src/wallpaper-widgets.mjs",
@@ -685,6 +685,11 @@
       "path": "test/display-tiers.test.mjs",
       "utf8Bytes": 11171,
       "sha256": "b94659502339d70f4aa8a2efe77cd2f5100b7effbc9b3312740fb252d28927ea"
+    },
+    {
+      "path": "test/dot-reading-integration.mjs",
+      "utf8Bytes": 12142,
+      "sha256": "52fc4756d13691f42e4780e87aaac92ebfcb8104d3f7a09c073547a8e64da7e5"
     },
     {
       "path": "test/entry-queue.ps1",
@@ -893,8 +898,8 @@
     },
     {
       "path": "test/run-regression.mjs",
-      "utf8Bytes": 4097,
-      "sha256": "7d6f427e63d0def0d42e0ca35b5d8028aa802fe3d35de27d99b249f2070df047"
+      "utf8Bytes": 4111,
+      "sha256": "99509e33d530839b2984ac7cd151f2fd91c1103f642c41f01d8f518242832e96"
     },
     {
       "path": "test/runtime-status-integration.mjs",

@@ -67,15 +67,16 @@ export function paintShell(config){
  const separated=thread+'['+layoutMark+']';
  // Dot overlays its composer on a second, nested messaging root. Return the
  // footer to the flex column so wrapped drafts and attachments size it natively.
- const dotPane='.messaging-embedded > .workspace > .thread-pane';
  // Dot owns three opaque surfaces even when the app shell is transparent.
- // Match only the paired conversation and footer, never standalone messaging views.
+ // Leave both paint and layout native until the transcript and footer exist.
  const messagingRoot='.messaging-root.messaging-embedded';
  const dotBranch=' > .workspace > .thread-pane > '+messagingRoot;
- const dotOuter=messagingRoot+':has('+dotBranch+' + .conversation-footer)';
- const dotInner=messagingRoot+dotBranch+':has(+ .conversation-footer)';
- const dotCanvas=dotInner+' > .thread-pane:has(> .conversation-viewport > [data-role="messages-scroll"])';
- const dotScroll=dotPane+' > .messaging-embedded:has(+ .conversation-footer) > .thread-pane > .conversation-viewport > [data-role="messages-scroll"]';
+ const dotViewport=' > .conversation-viewport > [data-role="messages-scroll"]';
+ const dotTranscript=' > .thread-pane'+dotViewport;
+ const dotOuter=messagingRoot+':has('+dotBranch+' + .conversation-footer):has('+dotBranch+dotTranscript+')';
+ const dotInner=messagingRoot+dotBranch+':has(+ .conversation-footer):has('+dotTranscript+')';
+ const dotCanvas=dotInner+' > .thread-pane:has('+dotViewport+')';
+ const dotScroll=dotInner+dotTranscript;
  // Native browser guests are portaled beside #root. A positive root z-index
  // would place its transparent pane above the guest and intercept mouse input.
  // Clipping belongs to the marked element, not every text/code descendant.
@@ -128,7 +129,7 @@ export function paintShell(config){
  ${sync.context?`main .overflow-hidden:has(>.group\\/turn-diff-header){background:var(--cwb-control-background)!important;backdrop-filter:var(--cwb-control-filter)!important}`:''}
  [data-thread-scroll-footer]{background-color:rgb(${shade})!important}
  :root :is(${dotOuter},${dotInner},${dotCanvas}){background-color:transparent!important}
- ${dotPane} > .messaging-embedded + .conversation-footer{position:relative!important;flex:none!important;bottom:auto!important}
+ ${dotInner} + .conversation-footer{position:relative!important;flex:none!important;bottom:auto!important}
  ${dotScroll}{top:var(--messaging-header-inset,0px)!important;padding-top:0!important;--thread-sticky-header-top:0px;bottom:8px!important}
  ${dotScroll} > .message-list + [aria-hidden="true"].shrink-0:last-child{height:0!important}
  ${separated}{height:calc(100% - max(0px, var(--thread-scroll-padding-bottom) - var(--spacing)*4))!important;scroll-padding-bottom:0!important}
