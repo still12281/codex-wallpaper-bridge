@@ -2,6 +2,7 @@ import {mkdir,stat,lstat,realpath,readdir,link,copyFile,unlink} from 'node:fs/pr
 import {constants} from 'node:fs';
 import path from 'node:path';
 const access=new Map(),pattern=/^conversion-[a-f0-9]{64}\.(mp4|png|jpg|webp)$/;
+export const isConversionCacheFile=name=>pattern.test(name);
 const target=(root,key,ext)=>{if(!/^[a-f0-9]{64}$/.test(key)||!/^\.(mp4|png|jpg|webp)$/.test(ext))throw Error('转换缓存标识无效');return path.join(root,'staging','conversion-'+key+ext);};
 async function boundary(root){const base=(await realpath(root))+path.sep,directory=await realpath(path.join(root,'staging'));if(!directory.toLowerCase().startsWith(base.toLowerCase()))throw Error('转换缓存路径越界');}
 export async function cachedConversion(root,key,ext){

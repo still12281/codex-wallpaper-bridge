@@ -3,7 +3,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {canonical,digest,repoRoot} from './release-files.mjs';
 
-const within=(parent,child)=>{const relative=path.relative(parent,child);return !relative||(!path.isAbsolute(relative)&&relative!=='..'&&!relative.startsWith('..'+path.sep))};
+import {within} from '../src/storage-paths.mjs';
 async function resolveCreationPath(directory){
  const tail=[];let current=directory;
  for(;;){try{return path.join(await realpath(current),...tail)}catch(error){if(error.code!=='ENOENT')throw error;const parent=path.dirname(current);if(parent===current)throw error;tail.unshift(path.basename(current));current=parent;}}

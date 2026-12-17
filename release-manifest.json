@@ -398,8 +398,8 @@
     },
     {
       "path": "src/conversion-cache.mjs",
-      "utf8Bytes": 2484,
-      "sha256": "e4a4e2c3ffbba2cbecbeac4515c823cdfbcd3d182171e1dd840453b15a37e3ea"
+      "utf8Bytes": 2545,
+      "sha256": "e9edc2b5f24568cb4121432fb0d93de7ea7c94c21b19793c3d450271ff151b06"
     },
     {
       "path": "src/display-tiers.mjs",
@@ -515,6 +515,16 @@
       "path": "src/startup-appearance.mjs",
       "utf8Bytes": 3675,
       "sha256": "b4626b1aa5085aa9f95d92ea08de04de9f161cb43fb08e5e424935cdd11d3c2d"
+    },
+    {
+      "path": "src/storage-inventory.mjs",
+      "utf8Bytes": 7290,
+      "sha256": "afd7a64961d0f89eb2b1b32460d52b75eb1fe316b1f8c7a76fcd8abbdac51737"
+    },
+    {
+      "path": "src/storage-paths.mjs",
+      "utf8Bytes": 553,
+      "sha256": "d3ed5eec8be56adab6eca028bcd4c916cca298d943ad2c25e4f61a7e05a0c268"
     },
     {
       "path": "src/system-media.mjs",
@@ -942,6 +952,11 @@
       "sha256": "e700a55dd9f878c287e29e5daa102e3612b17626955840a6f113c919b59e064f"
     },
     {
+      "path": "test/storage-inventory.test.mjs",
+      "utf8Bytes": 7960,
+      "sha256": "cc8fbd6ca621277ec87157de43dbacc8642d15527a36cc508804d55378b2e489"
+    },
+    {
       "path": "test/style-contract.test.mjs",
       "utf8Bytes": 1746,
       "sha256": "33cc2b9745dc7fc0bd66263808c41b5f34dcabd978b2dc5ce5ae8eb665c5d646"
@@ -1043,13 +1058,13 @@
     },
     {
       "path": "tools/install-source.mjs",
-      "utf8Bytes": 3662,
-      "sha256": "19c44c75ad07a878b0ef7523836711ae2634433a52a257255db5cdc33a67e18d"
+      "utf8Bytes": 3535,
+      "sha256": "5bca86348769bb9bc7f6bbe1d2955c0874b4eb3415955a76dfcf5efb16d4104f"
     },
     {
       "path": "tools/library-maintenance.mjs",
-      "utf8Bytes": 9264,
-      "sha256": "078bd3a885cc4fd65653ea72a2816cbe0876b54f871c2c6112cc740f0679f183"
+      "utf8Bytes": 9257,
+      "sha256": "0a66e714c5e75b6faa32cb24aa1864b269c7ab0a76d890e30e177abb51dd5935"
     },
     {
       "path": "tools/media-bridge-sample-clock.patch",
