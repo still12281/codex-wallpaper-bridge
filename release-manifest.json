@@ -558,8 +558,8 @@
     },
     {
       "path": "src/wallpaper-style.mjs",
-      "utf8Bytes": 32820,
-      "sha256": "2bc9daabf44d54aef1fe0b932937f14adc37e4fc760f50725e432b24777f6f01"
+      "utf8Bytes": 33432,
+      "sha256": "17e9404066f922d9b4a64bdfca2bc7fe9de911dfedf624122b3321c8d565eca7"
     },
     {
       "path": "src/wallpaper-widgets.mjs",
@@ -658,8 +658,8 @@
     },
     {
       "path": "test/code-reading-integration.mjs",
-      "utf8Bytes": 8570,
-      "sha256": "e8b7e0cdf53afa59571d942edcdcdd3a80a679f8f1f10ceb134720f7d49f9cc6"
+      "utf8Bytes": 9286,
+      "sha256": "71ed26a75838db5f8985852b82f68649d57f92b54d1115740aba2d3f1f3b865c"
     },
     {
       "path": "test/core.test.mjs",

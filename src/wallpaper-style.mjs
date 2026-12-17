@@ -141,7 +141,7 @@ export function paintShell(config){
  // Remove legacy bridge geometry once; native layout owns transcript spacing.
  if(window.__cwbLayout){window.__cwbLayout.dispose?.();delete window.__cwbLayout;for(const e of document.querySelectorAll('[data-cwb-thread-space],[style*="--cwb-footer-height"]')){e.removeAttribute('data-cwb-thread-space');e.style.removeProperty('--cwb-footer-height');}}
  // Sticky code retains its own local clip; the transcript uses browser overflow.
- if(window.__cwbTranscriptPaint&&window.__cwbTranscriptPaint.version!==10)window.__cwbTranscriptPaint.dispose();
+ if(window.__cwbTranscriptPaint&&window.__cwbTranscriptPaint.version!==11)window.__cwbTranscriptPaint.dispose();
  if(!window.__cwbTranscriptPaint){
   const codeMarked=new Set(),observed=new Set(),pendingCode=new Set();
   let frame=0,codeFrame=0,disposed=false;
@@ -171,7 +171,13 @@ export function paintShell(config){
    for(const root of roots){
     const header=root.querySelector(':scope > [data-markdown-copy="exclude"]:has([data-code-block-controls])'),source=root.querySelector('[data-code-block-source]');
     if(!header||!source)continue;
-    if(watch)for(const e of [root,header,source])watch.add(e);
+    if(watch){
+     for(const e of [root,header,source])watch.add(e);
+     // An earlier turn can finish rendering without a scroll event or any
+     // change to the code block itself. Share one observation per transcript.
+     const body=root.closest('[data-app-action-timeline-scroll] > *');
+     if(body)watch.add(body);
+    }
     const r=root.getBoundingClientRect();if(!r.width||!r.height||r.bottom<=0||r.top>=innerHeight)continue;
     const h=header.getBoundingClientRect(),s=source.getBoundingClientRect();if(!h.height||!s.height)continue;
     codes.set(source,Math.max(0,Math.min(s.height,h.bottom-s.top)));
@@ -196,7 +202,13 @@ export function paintShell(config){
     pendingCode.clear();
    });
   };
-  const resize=new ResizeObserver(update);
+  const resize=new ResizeObserver(entries=>{
+   if(disposed||frame)return;
+   // Reuse the roots tracked by the structure observer during streaming.
+   const changed=new Set(entries.map(({target})=>target.closest(codeSelector)??target));
+   paintCode(measureCode(codeRoots.filter(root=>changed.has(root)||
+    changed.has(root.closest('[data-app-action-timeline-scroll] > *')))));
+  });
   const layout=watchScrollLayout();
   const mutation=new MutationObserver(changes=>{
    layout.changed(changes);
@@ -206,7 +218,7 @@ export function paintShell(config){
   });
   mutation.observe(document.body,{childList:true,subtree:true});
   document.addEventListener('scroll',scrollPaint,{capture:true,passive:true});window.addEventListener('resize',queue);
-  window.__cwbTranscriptPaint={version:10,codeEnabled:sync.code,refresh(anchorSupported){
+  window.__cwbTranscriptPaint={version:11,codeEnabled:sync.code,refresh(anchorSupported){
    if(anchorSupported)readingAnchor??=watchReadingAnchor();
    else{readingAnchor?.dispose();readingAnchor=null;}
    readingAnchor?.refresh();update();

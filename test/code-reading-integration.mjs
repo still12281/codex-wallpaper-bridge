@@ -10,15 +10,15 @@ import {connectCdp} from '../src/cdp-client.mjs';
 import {paintShell,clearShell} from '../src/wallpaper-style.mjs';
 const dir=await mkdtemp(path.join(os.tmpdir(),'cwb-code-reading-')),file=path.join(dir,'fixture.html');
 await writeFile(file,`<!doctype html><style>
-body{margin:0}#layout{height:500px;position:relative}#reader{height:500px;overflow:auto}#spacer{height:100px}
+body{margin:0}#layout{height:500px;position:relative}#reader{height:500px;overflow:auto;overflow-anchor:none}#spacer{height:100px}
 [data-code-block]{--color-surface:#fff;--color-text:#111;--color-background-secondary-soft-alpha:#fff;color:var(--color-text);background-color:var(--color-surface);background-image:linear-gradient(var(--color-background-secondary-soft-alpha),var(--color-background-secondary-soft-alpha))}
 [data-markdown-copy=exclude]{height:40px;position:sticky;top:0;z-index:10;background-color:var(--color-surface);background-image:linear-gradient(var(--color-background-secondary-soft-alpha),var(--color-background-secondary-soft-alpha));pointer-events:none}
 [data-code-block-source]{height:900px}[data-code-block-source]>pre{color:inherit;background:transparent;border:0;margin:0;padding:0}
 .hljs-comment{color:var(--color-codex-syntax-comment,#bbb)}.hljs-keyword{color:var(--color-codex-syntax-keyword,#fff)}.hljs-string{color:var(--color-codex-syntax-string,#ccc)}
-</style><main><div id=layout><div id=reader data-app-action-timeline-scroll><div id=spacer></div><div data-code-block data-markdown-copy=code-block data-theme=light><div data-markdown-copy=exclude class=StickyActionBar-fixture><div data-code-block-controls>Text <button id=semantic style="background:#ba2623;color:#fff">Delete</button></div></div><div data-code-block-source><pre><code>Plain text
+</style><main><div id=layout><div id=reader data-app-action-timeline-scroll><div><div id=spacer></div><div data-code-block data-markdown-copy=code-block data-theme=light><div data-markdown-copy=exclude class=StickyActionBar-fixture><div data-code-block-controls>Text <button id=semantic style="background:#ba2623;color:#fff">Delete</button></div></div><div data-code-block-source><pre><code>Plain text
 <span class=hljs-comment>Comment</span>
 <span class=hljs-keyword>Keyword</span>
-<span class=hljs-string>String</span></code></pre></div></div></div><div data-thread-scroll-footer style="height:60px;position:absolute;bottom:0;width:100%">Composer</div></div><pre id=unowned style="background:rgb(60,20,90)">Unowned pre</pre></main>`);
+<span class=hljs-string>String</span></code></pre></div></div></div></div><div data-thread-scroll-footer style="height:60px;position:absolute;bottom:0;width:100%">Composer</div></div><pre id=unowned style="background:rgb(60,20,90)">Unowned pre</pre></main>`);
 const server=createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;await new Promise(r=>server.close(r));
 const url=pathToFileURL(file).href,browser=spawn(process.env.CODEX_WALLPAPER_TEST_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--no-first-run','--disable-extensions','--remote-debugging-port='+port,'--user-data-dir='+path.join(dir,'profile'),url],{windowsHide:true,stdio:'ignore'});
 let c;const results=[];
@@ -46,6 +46,14 @@ try{
   await c.evaluate('document.getElementById("reader").scrollTop=250;true');await c.call('Runtime.evaluate',{expression:'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))',awaitPromise:true});
   const sticky=await c.evaluate(`(()=>{const source=document.querySelector('[data-code-block-source]'),header=source.previousElementSibling;return {clip:parseFloat(source.style.getPropertyValue('--cwb-code-clip-top')),scroll:document.getElementById('reader').scrollTop,sourceTop:source.getBoundingClientRect().top,headerBottom:header.getBoundingClientRect().bottom,rootTop:source.parentElement.getBoundingClientRect().top,enabled:window.__cwbTranscriptPaint.codeEnabled,sourceUnderHeader:!!document.elementFromPoint(300,20)?.closest('[data-code-block-source]')}})()`);assert(sticky.clip>100,JSON.stringify({dark,...sticky}));assert.equal(sticky.sourceUnderHeader,false,'Code text painted underneath sticky header');
   assert.equal(sticky.scroll,250);assert.equal(await c.evaluate('document.getElementById("reader").clientHeight'),500);assert.equal(await c.evaluate('!!document.elementFromPoint(300,470)?.closest("[data-code-block]")'),false,'Code painted through composer');
+  // An earlier turn can change height without resizing the block or scrolling.
+  for(const height of [220,40,100]){
+   await c.evaluate('document.getElementById("spacer").style.height="'+height+'px";true');
+   await c.call('Runtime.evaluate',{expression:'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))',awaitPromise:true});
+   const actual=await c.evaluate('parseFloat(document.querySelector("[data-code-block-source]").style.getPropertyValue("--cwb-code-clip-top"))');
+   assert.equal(actual,250-height,'Stale sticky code clip after a preceding turn resized');
+   assert.equal(await c.evaluate('document.getElementById("reader").scrollTop'),250);
+  }
   await c.evaluate('('+paintShell.toString()+')('+JSON.stringify({...config,surfaceSync:{code:false}})+');true');assert.equal(await c.evaluate('getComputedStyle(document.querySelector("[data-code-block]")).backgroundColor'),'rgb(255, 255, 255)');assert.equal(await c.evaluate('document.querySelector("[data-code-block-source]").hasAttribute("data-cwb-code-source")'),false);
   await c.evaluate('document.getElementById("reader").scrollTop=0;true');results.push({dark,readablePlainAndSyntax:true,stickyHeaderOccludesSource:true,nativeOptOutPreserved:true});
  }
