@@ -191,6 +191,8 @@ try{
  assert(rotLayout.headH<60&&rotLayout.gap>=0&&rotLayout.gap<=20&&rotLayout.listW>=rotLayout.rowW-40&&rotLayout.listH>=60&&rotLayout.listH<=180&&rotLayout.cbW<=18&&rotLayout.clearDisabled&&rotLayout.mediaSameLine&&rotLayout.mediaBtnW>=28&&rotLayout.mediaClear,JSON.stringify(rotLayout));
  // Multi-select rotation checkboxes without holding Ctrl, save, and clear
  await ui('s.getElementById("cwb-rot-check-0").click();s.getElementById("cwb-rot-check-1").click();return true');
+ assert(await ui('const item=s.getElementById("cwb-rot-check-1");item.focus();window.__cwbPanelHost.__cwbRenderConfig(window.__testConfig);return s.activeElement===item&&item.checked'),
+  'Refreshing an unchanged panel lost the focused rotation selection');
  assert.deepEqual(await ui('return {checked:[...s.querySelectorAll("#cwb-rotation-list input:checked")].map(e=>e.value),selected:[...s.getElementById("cwb-rotation-items").selectedOptions].map(o=>o.value),clearDisabled:s.getElementById("cwb-rotation-clear").disabled,count:s.getElementById("cwb-rotation-count").textContent}'),{checked:['fixture','second'],selected:['fixture','second'],clearDisabled:false,count:'已选 2 项（点击“保存轮播设置”生效）'});
  await ui('s.getElementById("cwb-rotation-save").click();return true');await waitFor(()=>ui('return !s.getElementById("import").disabled'));
  assert.deepEqual(await c.evaluate('window.__requests.findLast(q=>q.action==="rotation-config")?.ids'),['fixture','second']);

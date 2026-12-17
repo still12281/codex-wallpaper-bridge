@@ -413,8 +413,8 @@
     },
     {
       "path": "src/feature-panel.mjs",
-      "utf8Bytes": 74250,
-      "sha256": "a5e43cf3bf59a5fae5fc1e18ba20c750c8ad50cf296b96fd0792e742ce0d6250"
+      "utf8Bytes": 75572,
+      "sha256": "b2021edb21288cda5a8f45ce2693c837b49883aafc41ce796028ff07bbade05f"
     },
     {
       "path": "src/freeze-frame.mjs",
@@ -828,8 +828,8 @@
     },
     {
       "path": "test/panel-controls-integration.mjs",
-      "utf8Bytes": 59812,
-      "sha256": "038faac65f7db5fb648871e2feb1f3f2b088e3a9e861302a7b392d3a1b2006f4"
+      "utf8Bytes": 60070,
+      "sha256": "810cf47de67c4d49e2233aaba4401be1e538b06a24131988bca909e8b160d7cb"
     },
     {
       "path": "test/panel-entry-integration.mjs",
