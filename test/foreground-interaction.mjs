@@ -35,6 +35,14 @@ async function activeTarget(){
   finally{probe.close();}
  }
 }
+// Report unmet desktop prerequisites without throwing out of the top-level
+// module while Node is still closing the probe's WebSocket on Windows.
+await runForeground().catch(async error=>{
+ process.exitCode=1;
+ console.error(error.message);
+ if(output)await writeFile(path.resolve(output),JSON.stringify({run:new Date().toISOString(),error:error.message,results:[]},null,2)+'\n',{flag:'wx'}).catch(e=>{if(e.code!=='EEXIST')throw e;});
+});
+async function runForeground(){
 let target=await activeTarget();
 if(!target&&!performanceGate){
  const activate=fileURLToPath(new URL('./fixtures/activate-codex.ps1',import.meta.url));
@@ -304,4 +312,5 @@ finally{
   await stopTone?.().catch(()=>{});
   if(output)await writeFile(path.resolve(output),JSON.stringify(reply,null,2)+'\n');
  }
+}
 }
