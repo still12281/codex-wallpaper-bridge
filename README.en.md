@@ -171,6 +171,7 @@ All everyday settings are saved directly in the panel without editing JSON files
 | **Wallpaper rotation** | **特效与联动 → 壁纸轮播** (*Rotation*): set interval, order, checkbox playlist, and batch-approve pending live wallpapers |
 | **System media & spectrum** | **特效与联动 → 系统音乐联动** (*System Media*): enable track display and WebGL spectrum updates (10 / 20 / 30 / 60 / 90 / 120 Hz, default 30) |
 | **Presets & cache cleanup** | **适配与管理**: save or import/export appearance presets as JSON, clear switch/conversion caches, or run targeted delete / **清空全部** (*Clear All*) |
+| **Storage usage** | Under **适配与管理 → 存储管理**, select **查看占用** to compare file totals with sizes deduplicated by file identity. The read-only scan estimates reclaimable conversion cache and preserves all installed versions. |
 
 > Higher resolutions and frame rates increase CPU/GPU usage; display tiers do not upscale beyond a video source's intrinsic clarity or frame rate. For full library backup, restore, and uninstallation, see [Local Maintenance](docs/MAINTENANCE.zh-CN.md).
 

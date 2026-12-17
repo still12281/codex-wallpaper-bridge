@@ -1,9 +1,9 @@
 export function installPanel(config,token){
  const previous=window.__cwbPanelHost||document.getElementById('codex-wallpaper-controls');
- if(previous?.__cwbToken===token&&previous.__cwbPanelVersion===48){previous.__cwbPlace?.();previous.__cwbRenderConfig?.(config);return;}
+ if(previous?.__cwbToken===token&&previous.__cwbPanelVersion===49){previous.__cwbPlace?.();previous.__cwbRenderConfig?.(config);return;}
  previous?.__cwbDispose?.();previous?.remove();
  const host=document.createElement('div');host.id='codex-wallpaper-controls';host.style.cssText='position:static;display:inline-flex;align-items:center;flex:0 0 auto;margin-inline-end:8px;app-region:no-drag;-webkit-app-region:no-drag';
- host.__cwbToken=token;host.__cwbPanelVersion=48;let features=null,scanShortcut=null,scanToastTimer=null,updateTimer=null;
+ host.__cwbToken=token;host.__cwbPanelVersion=49;let features=null,scanShortcut=null,scanToastTimer=null,updateTimer=null;
  window.__cwbPanelHost=host;
  const s=host.attachShadow({mode:'open'});
  const menuButtonStyle=selector=>`
@@ -129,6 +129,74 @@ export function installPanel(config,token){
   pending.delete(id);clearTimeout(p.timer);result.ok?p.resolve(result):p.reject(Object.assign(Error(result.error||'操作失败'),{code:result.code}));
  };
  const $=id=>s.getElementById(id),dialog=s.querySelector('dialog');
+ installStorage();
+ function installStorage(){
+  const row=document.createElement('div');
+  row.className='cwb-setting-row';
+  row.innerHTML='<span class="cwb-row-meta"><span class="cwb-row-title" id="cwb-storage-title">存储管理</span><span class="cwb-row-desc">查看素材、缓存和程序版本的占用</span></span>'+
+   '<span class="cwb-row-ctrl"><button type="button" class="cwb-soft-btn" id="cwb-storage-refresh" hidden>刷新</button>'+
+   '<button type="button" class="cwb-soft-btn" id="cwb-storage-toggle" aria-expanded="false" aria-controls="cwb-storage-details">查看占用</button></span>';
+  const details=document.createElement('section');
+  details.id='cwb-storage-details';details.hidden=true;details.setAttribute('aria-labelledby','cwb-storage-title');
+  details.innerHTML='<p role="status" id="cwb-storage-status"></p><table hidden aria-label="壁纸存储占用">'+
+   '<thead><tr><th scope="col">类别</th><th scope="col">文件合计</th><th scope="col">去重后</th></tr></thead><tbody></tbody></table><p id="cwb-storage-note"></p>';
+  management.prepend(row,details);
+  const toggle=$('cwb-storage-toggle'),refresh=$('cwb-storage-refresh'),status=$('cwb-storage-status');
+  const table=details.querySelector('table'),note=$('cwb-storage-note');
+  const labels={media:'壁纸素材',conversion:'转换缓存',versions:'程序版本',installers:'安装包',capture:'采集依赖',other:'其他文件'};
+  const size=bytes=>{
+   let i=0;
+   while(bytes>=1024&&i<5){bytes/=1024;i++;}
+   return Number(bytes.toFixed(bytes<10?2:1))+' '+['B','KiB','MiB','GiB','TiB','PiB'][i];
+  };
+  const renderStorage=report=>{
+   const body=table.tBodies[0];body.replaceChildren();
+   for(const item of [...report.categories,report]){
+    const tr=body.insertRow(),label=document.createElement('th');label.scope='row';
+    label.textContent=item===report?(report.incomplete?'已统计':'合计'):labels[item.id];tr.append(label);
+    for(const bytes of [item.bytes,item.uniqueBytes])tr.insertCell().textContent=size(bytes);
+   }
+   table.hidden=false;
+   status.textContent=report.incomplete?'部分文件无法核实，暂不估算可回收空间。':
+    report.candidateCount?'预计可回收 '+size(report.reclaimableBytes)+' · '+report.candidateCount+' 个未引用的独立转换缓存':'预计可回收 0 B · 未发现可回收的转换缓存';
+   note.textContent='去重后，同一文件的硬链接只计一次。'+
+    (report.incomplete?'所有版本均保留。':'保留全部 '+report.versionCount+' 个版本目录。')+
+    '不含切换缓存、备份'+(report.externalCount?'和 '+report.externalCount+' 条外部引用的原文件':'')+'。'+
+    (report.candidateCount?'清理转换缓存后，再次使用时可能需要重新转换。':'')+
+    (report.incomplete?'已跳过 '+report.skipped+' 处，请稍后刷新。':'');
+  };
+  let pending;
+  async function scan(){
+   if(pending)return;
+   details.setAttribute('aria-busy','true');refresh.setAttribute('aria-disabled','true');
+   status.textContent=table.hidden?'正在统计文件占用…':'正在刷新，表中为上次统计结果…';
+   try{
+    pending=send({action:'storage-inspect'});
+    const {storage}=await pending;
+    if(!disposed&&!details.hidden)renderStorage(storage);
+   }catch{
+    if(!disposed&&!details.hidden){
+     table.hidden=true;note.textContent='';
+     status.textContent='无法读取存储用量，请点击“刷新”重试。';
+    }
+   }finally{
+    pending=null;details.removeAttribute('aria-busy');refresh.removeAttribute('aria-disabled');
+   }
+  }
+  function collapse(){
+   details.hidden=refresh.hidden=true;toggle.textContent='查看占用';toggle.setAttribute('aria-expanded','false');
+   table.hidden=true;note.textContent='';
+   if(pending)status.textContent='正在统计文件占用…';
+  }
+  toggle.onclick=()=>{
+   if(!details.hidden){collapse();return;}
+   details.hidden=refresh.hidden=false;toggle.textContent='收起';toggle.setAttribute('aria-expanded','true');
+   void scan();
+  };
+  refresh.onclick=scan;
+  dialog.addEventListener('close',collapse);
+  clearSwitchCache.addEventListener('click',collapse);
+ }
  let windowChrome;const restorePanelPosition=()=>windowChrome?.restore(),placePanel=(...args)=>windowChrome?.place(...args);
  const groups=c=>window.__cwbLibraryGroups(c.library,c.selectedId);
  const syncRange=el=>{if(!el)return;const min=Number(el.min||0),max=Number(el.max||100),val=Number(el.value||0);el.style.setProperty('--cwb-range-pct',(max>min?Math.max(0,Math.min(100,((val-min)/(max-min))*100)):0)+'%');};

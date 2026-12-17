@@ -49,13 +49,13 @@
     },
     {
       "path": "README.en.md",
-      "utf8Bytes": 22513,
-      "sha256": "d2fa042d5cda3125e8094197860e55e835ab1bb1558fab8b2d93f35119691d5b"
+      "utf8Bytes": 22766,
+      "sha256": "6fe080cb50db258c888d96d2f2579bdbf1a6383f89de3b5043bd2b220de45bb0"
     },
     {
       "path": "README.md",
-      "utf8Bytes": 20252,
-      "sha256": "f45972d18012b7f88346196ffa172bdea9207bfc4b27591d30e6ad04fb27b100"
+      "utf8Bytes": 20544,
+      "sha256": "68b2f321b026ae86f48ae99a73c7e372c19092edf28884f01f094a48bdd17891"
     },
     {
       "path": "README.zh-CN.md",
@@ -139,8 +139,8 @@
     },
     {
       "path": "docs/MAINTENANCE.zh-CN.md",
-      "utf8Bytes": 3926,
-      "sha256": "219dcf256bfad0c474390b831f369d80ab506ecfd48a96b5709bc37c5ca01483"
+      "utf8Bytes": 5109,
+      "sha256": "c51e27ce52b90bdcfb3face595582fbe7d210efa5f05769b74b10fdf1a871854"
     },
     {
       "path": "docs/OPEN-SOURCE-AUDIT-20261028.zh-CN.md",
@@ -468,8 +468,8 @@
     },
     {
       "path": "src/panel-window.mjs",
-      "utf8Bytes": 46787,
-      "sha256": "1049b4e1649014ec81572808f4c7e3b5cce3363840ac7a5af6d1b7a3d0c5a387"
+      "utf8Bytes": 47654,
+      "sha256": "5bb7aeb916daebe842dc8f450f6166ec05205b46813448c8769e3ef814f28acf"
     },
     {
       "path": "src/playback-metrics.mjs",
@@ -538,8 +538,8 @@
     },
     {
       "path": "src/video-cdp-host.mjs",
-      "utf8Bytes": 64125,
-      "sha256": "315cb2b0e8a64d67f8da6efd93e6653d6f13aa7fbc112954b1dc961a742476bb"
+      "utf8Bytes": 64526,
+      "sha256": "9dadd8d79c4cc74bc5b0f46d4c8678fd150b8670003d3ccc534a2edfc8a40bba"
     },
     {
       "path": "src/wallpaper-actions.mjs",
@@ -553,8 +553,8 @@
     },
     {
       "path": "src/wallpaper-panel.mjs",
-      "utf8Bytes": 55622,
-      "sha256": "ddcc0b2e651020e86c605187626739b4b6841b6d841eb060b19e19d564b7dfeb"
+      "utf8Bytes": 59781,
+      "sha256": "543793d077fcff8d082222fa06cfd5802fdef1a1f0730a0943e94a754c7c88d1"
     },
     {
       "path": "src/wallpaper-pointer.mjs",
@@ -908,8 +908,8 @@
     },
     {
       "path": "test/run-regression.mjs",
-      "utf8Bytes": 4111,
-      "sha256": "99509e33d530839b2984ac7cd151f2fd91c1103f642c41f01d8f518242832e96"
+      "utf8Bytes": 4127,
+      "sha256": "c4f738dbaf4b62ced82420b881a3905e84599b4b82034c63ea2296f9d84dd10e"
     },
     {
       "path": "test/runtime-status-integration.mjs",
@@ -955,6 +955,11 @@
       "path": "test/storage-inventory.test.mjs",
       "utf8Bytes": 7960,
       "sha256": "cc8fbd6ca621277ec87157de43dbacc8642d15527a36cc508804d55378b2e489"
+    },
+    {
+      "path": "test/storage-panel-integration.mjs",
+      "utf8Bytes": 8736,
+      "sha256": "843bf157be57159d905ff05a18e43fad421bdfdfa5a32ae806a56803857f7c88"
     },
     {
       "path": "test/style-contract.test.mjs",

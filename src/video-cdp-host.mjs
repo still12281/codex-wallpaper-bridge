@@ -1,6 +1,7 @@
 import {getDataRoot,loadSettings} from './runtime-paths.mjs';
 import {createBridgeUpdater} from './bridge-update.mjs';
 import {createRuntimeStatusWriter} from './runtime-status.mjs';
+import {inspectStorage} from './storage-inventory.mjs';
 import {readFile,writeFile,stat} from 'node:fs/promises';
 import {writeFileSync} from 'node:fs';
 import path from 'node:path';
@@ -509,6 +510,7 @@ function queuePanelAction(c,req,reply,fail){
  });
 }
 
+let storageScan;
 function handleBinding(c,targetId,event){
  let message,req;
  try{
@@ -522,6 +524,12 @@ function handleBinding(c,targetId,event){
  }catch{return;}
  const reply=result=>c.evaluate('window.__cwbReply?.('+Number(req.id)+','+JSON.stringify(result)+');true').catch(()=>{});
  const fail=error=>reply({ok:false,error:error.message,code:error.code});
+ if(req.action==='storage-inspect'){
+  // Share concurrent reads across windows without occupying the action queue.
+  storageScan??=inspectStorage(root,settings).finally(()=>{storageScan=null;});
+  void storageScan.then(storage=>reply({ok:true,storage}),()=>fail(Error('无法读取存储用量，请重试。')));
+  return;
+ }
  // Cancellation and native pickers must not wait behind the work they control.
  if(req.action==='import-cancel'){
   void actions(c,req).then(result=>reply({ok:true,...result}),fail);

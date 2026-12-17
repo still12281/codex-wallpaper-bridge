@@ -129,6 +129,15 @@ export function installPanelWindow(host,shadow,dialog){
  .cwb-row-desc{font-size:11.5px;color:var(--cwb-muted);margin-top:2px;line-height:1.4}
  .cwb-row-ctrl{flex:0 1 auto;min-width:0;max-width:62%;display:inline-flex;align-items:center;justify-content:flex-end;gap:8px}
  .cwb-row-ctrl>button{flex-shrink:0}
+ #cwb-storage-details{padding:10px 14px;background:var(--cwb-canvas);color:var(--cwb-ink);font-size:12px;line-height:1.5;border-top:1px solid var(--cwb-hairline)}
+ #cwb-storage-details+.cwb-setting-row{border-top:1px solid var(--cwb-hairline)}
+ #cwb-storage-details p{margin:0;font-weight:500}
+ #cwb-storage-details table{width:100%;border-collapse:collapse;font:inherit;font-variant-numeric:tabular-nums;margin:6px 0}
+ #cwb-storage-details :is(th,td){padding:3px 0;text-align:right;font-weight:400}
+ #cwb-storage-details th:first-child{text-align:left}
+ #cwb-storage-details thead,#cwb-storage-details #cwb-storage-note{color:var(--cwb-muted);font-size:11.5px;font-weight:400}
+ #cwb-storage-details tbody tr:last-child>*{border-top:1px solid var(--cwb-hairline);padding-top:6px;font-weight:600}
+ #cwb-storage-refresh[aria-disabled=true]{opacity:.55;cursor:progress}
  .cwb-row-stack>.cwb-row-ctrl{flex:0 0 auto;width:100%;max-width:100%;justify-content:flex-start}
  .cwb-ctrl-wrap{flex-wrap:wrap}
  .cwb-row-ctrl select{min-width:110px;max-width:190px;flex:0 1 190px;text-overflow:ellipsis}
