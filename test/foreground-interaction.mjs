@@ -54,7 +54,13 @@ function openAudit(key,scrollOnly,performanceGate){
  const scrolls=[...document.querySelectorAll('[data-app-action-timeline-scroll]')];
  if(performanceGate)scrolls.push(...document.querySelectorAll(dotSelector));
  const eligible=e=>e.getBoundingClientRect().width>200&&e.getBoundingClientRect().height>15;
- const empty=e=>!e.textContent.trim()&&!e.querySelector('img,[contenteditable=false]');
+ const empty=e=>!e.textContent&&!e.querySelector('img,[contenteditable=false]');
+ // An empty composer may still belong to a running turn. Leave drafts,
+ // attachments and active conversations untouched, including scroll position.
+ const occupied=e=>[...e.closest('[data-composer-surface-variant]').querySelectorAll(
+  '[data-testid*="stop-button"],button[aria-label^="Stop" i],button[aria-label^="停止"],[data-attachment],[data-testid*="attachment-preview"]'
+ )].some(node=>node.getClientRects().length);
+ if(editors.some(e=>eligible(e)&&(!empty(e)||occupied(e))))return 'busy';
  const editor=scrollOnly?null:editors.find(e=>eligible(e)&&empty(e));
  if(!scrollOnly&&!editor)return false;
  const rect=editor?.getBoundingClientRect();
@@ -144,6 +150,7 @@ function inspectScene(key){
 }
 const expectedScene=(scene,mode)=>scene.paused===(mode==='paused')&&scene.rendering===(mode!=='paused')&&scene.audio===(mode==='full');
 const prepared=await call(openAudit,key,scrollOnly,performanceGate);
+if(prepared==='busy'){c.close();throw Error('Foreground task, draft or attachment detected. No interaction was sent.');}
 if(!prepared){c.close();throw Error(scrollOnly?'A visible scrollable transcript is required':'The foreground Codex view needs a scrollable transcript and one empty composer');}
 const source='window['+JSON.stringify(key)+']';
 const ensure=async()=>assert(await c.evaluate(source+'.ready()'),'Codex foreground changed');

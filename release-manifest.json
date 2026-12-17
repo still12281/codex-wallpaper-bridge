@@ -718,8 +718,8 @@
     },
     {
       "path": "test/foreground-interaction.mjs",
-      "utf8Bytes": 18328,
-      "sha256": "e85817e897aefd9d87bdecea1b081f95d759a19ed509cfa53f52ea0724801f23"
+      "utf8Bytes": 18944,
+      "sha256": "b7eafd5af89510ec8d415f79b615425bd4884b6cf140aedbadbf6dd121b45444"
     },
     {
       "path": "test/host-handoff.ps1",
