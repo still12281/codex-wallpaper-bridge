@@ -141,7 +141,7 @@ export function paintShell(config){
  // Remove legacy bridge geometry once; native layout owns transcript spacing.
  if(window.__cwbLayout){window.__cwbLayout.dispose?.();delete window.__cwbLayout;for(const e of document.querySelectorAll('[data-cwb-thread-space],[style*="--cwb-footer-height"]')){e.removeAttribute('data-cwb-thread-space');e.style.removeProperty('--cwb-footer-height');}}
  // Sticky code retains its own local clip; the transcript uses browser overflow.
- if(window.__cwbTranscriptPaint&&window.__cwbTranscriptPaint.version!==11)window.__cwbTranscriptPaint.dispose();
+ if(window.__cwbTranscriptPaint&&window.__cwbTranscriptPaint.version!==12)window.__cwbTranscriptPaint.dispose();
  if(!window.__cwbTranscriptPaint){
   const codeMarked=new Set(),observed=new Set(),pendingCode=new Set();
   let frame=0,codeFrame=0,disposed=false;
@@ -218,7 +218,7 @@ export function paintShell(config){
   });
   mutation.observe(document.body,{childList:true,subtree:true});
   document.addEventListener('scroll',scrollPaint,{capture:true,passive:true});window.addEventListener('resize',queue);
-  window.__cwbTranscriptPaint={version:11,codeEnabled:sync.code,refresh(anchorSupported){
+  window.__cwbTranscriptPaint={version:12,codeEnabled:sync.code,refresh(anchorSupported){
    if(anchorSupported)readingAnchor??=watchReadingAnchor();
    else{readingAnchor?.dispose();readingAnchor=null;}
    readingAnchor?.refresh();update();
@@ -240,12 +240,40 @@ export function paintShell(config){
  function watchScrollLayout(){
   const port='[data-app-action-timeline-scroll]';
   const modes='[data-expanded-composer],[data-thread-focus-mode]';
-  const landmarks=port+','+modes;
+  const messages='[data-role="messages-scroll"]';
+  const landmarks=port+','+modes+','+messages;
   let ports=new Set();
+  // Dot resizes the transcript as the draft grows. Follow only if it was
+  // already at the end and the footer took exactly the missing space.
+  let dotPorts=new Set();
+  const sizes=new WeakMap();
+  const dotResize=new ResizeObserver(entries=>{
+   for(const {target:p}of entries){
+    const list=p.firstElementChild;
+    if(!dotPorts.has(p)||!p.clientHeight||!p.matches(dotScroll)||!list?.matches('.message-list')){
+     sizes.delete(p);continue;
+    }
+    const footer=p.closest(messagingRoot).nextElementSibling;
+    const prior=sizes.get(p),height=p.clientHeight,width=p.clientWidth,foot=footer.offsetHeight;
+    sizes.set(p,{list,footer,height,width,foot});
+    if(prior?.list!==list||prior.footer!==footer||prior.width!==width)continue;
+    const lost=prior.height-height;
+    if(lost>0&&foot>prior.foot&&Math.abs(lost-(foot-prior.foot))<=1&&
+       Math.abs(p.scrollHeight-prior.height-p.scrollTop)<=1){
+     p.scrollTo({top:p.scrollHeight,behavior:'instant'});
+    }
+   }
+  });
   const shallow=new MutationObserver(refresh);
-  const attributes=new MutationObserver(refresh);
-  attributes.observe(document.body,{subtree:true,attributeFilter:['data-app-action-timeline-scroll','data-expanded-composer','data-thread-focus-mode']});
+  const attributes=new MutationObserver(changes=>{
+   if(changes.some(c=>c.attributeName!=='data-role'||dotPorts.has(c.target)||c.target.matches(messages)))refresh();
+  });
+  attributes.observe(document.body,{subtree:true,attributeFilter:['data-app-action-timeline-scroll','data-expanded-composer','data-thread-focus-mode','data-role']});
   function refresh(){
+   const transcripts=new Set(document.querySelectorAll(messages));
+   for(const p of dotPorts)if(!transcripts.has(p)){dotResize.unobserve(p);sizes.delete(p);}
+   for(const p of transcripts)if(!dotPorts.has(p))dotResize.observe(p);
+   dotPorts=transcripts;
    const next=new Set(document.querySelectorAll(port));
    for(const e of ports)if(!next.has(e))e.removeAttribute(layoutMark);
    ports=next;
@@ -270,7 +298,7 @@ export function paintShell(config){
     }))refresh();
    },
    dispose(){
-    attributes.disconnect();shallow.disconnect();
+    attributes.disconnect();shallow.disconnect();dotResize.disconnect();dotPorts.clear();
     for(const e of ports)e.removeAttribute(layoutMark);
    }
   };

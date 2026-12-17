@@ -169,6 +169,10 @@ try {
     await frames();
     await c.evaluate('sample.hidden=false;true');
     assert.equal((await check('restored')).scroll,middle.scroll);
+    await click('button');
+    assert.equal((await check('history-expanded')).scroll,middle.scroll,'Expanding a draft moved the reader');
+    await click('button');
+    await frames();
     await wheel(10000);
     const last=await check('last');
 
@@ -184,11 +188,12 @@ try {
     assert.equal(await c.evaluate('editor.innerText'),'Day one\nDay two\nDay three');
     const draft=await check('draft');
     assert(draft.editor>last.editor*2.5 && draft.height>last.height);
+    assert(Math.abs(draft.last-draft.bottom)<1,'Multiline input displaced the newest message');
     await click('button');
     const attached=await check('attached');
     assert(attached.height>draft.height && attached.bottom<draft.bottom);
-    // This fixture has no app scroll controller. Exercise the user's wheel
-    // return to the newest message with the expanded composer still visible.
+    assert(Math.abs(attached.last-attached.bottom)<1,'An attachment displaced the newest message');
+    await wheel(-10000);
     await wheel(10000);
     const returned=await check('return');
     const bubbles=await c.evaluate(`['.message-row.self','[data-dot-message]'].map(selector=>{
