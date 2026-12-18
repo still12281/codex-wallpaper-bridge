@@ -49,13 +49,13 @@
     },
     {
       "path": "README.en.md",
-      "utf8Bytes": 22766,
-      "sha256": "6fe080cb50db258c888d96d2f2579bdbf1a6383f89de3b5043bd2b220de45bb0"
+      "utf8Bytes": 23121,
+      "sha256": "9e4f32a42d737cad4a64b0df993dd10adfa4a4b466aa3a082d916d24246cfe49"
     },
     {
       "path": "README.md",
-      "utf8Bytes": 20544,
-      "sha256": "68b2f321b026ae86f48ae99a73c7e372c19092edf28884f01f094a48bdd17891"
+      "utf8Bytes": 20833,
+      "sha256": "3c31700181ebdc7db046f9a380e814f022067e81ca866827af2fb863c9946144"
     },
     {
       "path": "README.zh-CN.md",
@@ -358,8 +358,8 @@
     },
     {
       "path": "src/appearance-model.mjs",
-      "utf8Bytes": 5846,
-      "sha256": "1aa8d58fd71248048085515e24878e9d90becf12f1a9360855ca37eed4d9e84b"
+      "utf8Bytes": 6307,
+      "sha256": "f0852d02c774b7161059b79ea8519c88338ae968b3d65300b4bec1368e30bd77"
     },
     {
       "path": "src/automatic-surfaces.mjs",
@@ -413,8 +413,8 @@
     },
     {
       "path": "src/feature-panel.mjs",
-      "utf8Bytes": 75572,
-      "sha256": "b2021edb21288cda5a8f45ce2693c837b49883aafc41ce796028ff07bbade05f"
+      "utf8Bytes": 80489,
+      "sha256": "d8e2166d62bcf89f9e1d3b29630036e96fcdec6bb7201086f6280a15aed2ed44"
     },
     {
       "path": "src/freeze-frame.mjs",
@@ -468,8 +468,8 @@
     },
     {
       "path": "src/panel-window.mjs",
-      "utf8Bytes": 47654,
-      "sha256": "5bb7aeb916daebe842dc8f450f6166ec05205b46813448c8769e3ef814f28acf"
+      "utf8Bytes": 48618,
+      "sha256": "4c0111fcb00e99fea7b4c3b4b25f13f4a3fba089ccee9e876ad78f48bce5fac5"
     },
     {
       "path": "src/playback-metrics.mjs",
@@ -543,8 +543,8 @@
     },
     {
       "path": "src/wallpaper-actions.mjs",
-      "utf8Bytes": 60557,
-      "sha256": "0f05d1524dd21a8fcad77e735d7a1c1eb790cc028ec3dede53b190702f64e543"
+      "utf8Bytes": 60809,
+      "sha256": "b136a0d595ff24667f670de5d7a16ea2632f7d750fc9970b036d34a6f5bcafa3"
     },
     {
       "path": "src/wallpaper-engine-source.mjs",
@@ -554,7 +554,7 @@
     {
       "path": "src/wallpaper-panel.mjs",
       "utf8Bytes": 59781,
-      "sha256": "543793d077fcff8d082222fa06cfd5802fdef1a1f0730a0943e94a754c7c88d1"
+      "sha256": "0d3eba89ac776d9a6473fea75c0f2596a4c2f20528179599026da9a3aa7ef1c9"
     },
     {
       "path": "src/wallpaper-pointer.mjs",
@@ -568,8 +568,8 @@
     },
     {
       "path": "src/wallpaper-style.mjs",
-      "utf8Bytes": 36993,
-      "sha256": "b3d50e9302509eb13a39464125b4f019507b8914cde89c407942cadca874fd1d"
+      "utf8Bytes": 42093,
+      "sha256": "ad96baa33eafd85fbc53691c5d0d6c9eca848d78fd4695560cbbe44d894680d1"
     },
     {
       "path": "src/wallpaper-widgets.mjs",
@@ -857,6 +857,11 @@
       "sha256": "a0dc1f6d0d140717b1f59b7bb2f45dadd24bbcbd0ce2fe6d92455407f453d9ad"
     },
     {
+      "path": "test/preferences-panel-integration.mjs",
+      "utf8Bytes": 6118,
+      "sha256": "411141c3c19a436b8aceb61b821178538621ce5840eb00677e0ff11c1c37a184"
+    },
+    {
       "path": "test/preflight.test.mjs",
       "utf8Bytes": 6055,
       "sha256": "8c8cb87e4c3eebd7e2e40319712936a6e62800d89cccee9d4836bde487cd72e0"
@@ -865,6 +870,16 @@
       "path": "test/process-snapshot.ps1",
       "utf8Bytes": 5060,
       "sha256": "cf62ed794ac556ac93818573b33f57a6f50f433af55184a46341319927377818"
+    },
+    {
+      "path": "test/reading-mode-integration.mjs",
+      "utf8Bytes": 10185,
+      "sha256": "b4cbf36e9bc4356dae3eb54457774fb8f22cf4abd9ee6bc529e2b5ab15579c2a"
+    },
+    {
+      "path": "test/reading-mode.test.mjs",
+      "utf8Bytes": 1585,
+      "sha256": "c27d62a174e13af99502782eb8bd8263cc69cde70c2805561de634c17f738796"
     },
     {
       "path": "test/realtime-h264.test.mjs",
@@ -908,8 +923,8 @@
     },
     {
       "path": "test/run-regression.mjs",
-      "utf8Bytes": 4127,
-      "sha256": "c4f738dbaf4b62ced82420b881a3905e84599b4b82034c63ea2296f9d84dd10e"
+      "utf8Bytes": 4162,
+      "sha256": "8f496706a88f71214612b69f6885c0900ee6bbcf120321c47410c0ade447530c"
     },
     {
       "path": "test/runtime-status-integration.mjs",

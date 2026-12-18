@@ -77,6 +77,8 @@ export function paintShell(config){
  const dotInner=messagingRoot+dotBranch+':has(+ .conversation-footer):has('+dotTranscript+')';
  const dotCanvas=dotInner+' > .thread-pane:has('+dotViewport+')';
  const dotScroll=dotInner+dotTranscript;
+ const incoming=':root [data-dot-message="true"] .message-bubble-surface > .message-bubble';
+ const outgoing=':root .message-list:has(> [data-dot-message="true"]) > .message-row.self .message-bubble-surface > .message-bubble';
  // Native browser guests are portaled beside #root. A positive root z-index
  // would place its transparent pane above the guest and intercept mouse input.
  // Clipping belongs to the marked element, not every text/code descendant.
@@ -89,8 +91,8 @@ export function paintShell(config){
  :root [data-user-message-bubble]{--color-background-user-message:${controlColor}!important;--color-text-user-message:${ink}!important;--user-message-background-color:${controlColor}!important;--user-message-text-color:${ink}!important;background:var(--cwb-control-background)!important;backdrop-filter:var(--cwb-control-filter)!important;color:${ink}!important}
  /* Dot uses separate incoming and outgoing bubbles. Keep the native shapes,
     alignment and actions. Tint only the bubble, without a blur per message. */
- :root [data-dot-message="true"] .message-bubble-surface > .message-bubble{background-color:${codeColor}!important;color:${ink}!important}
- :root .message-list:has(> [data-dot-message="true"]) > .message-row.self .message-bubble-surface > .message-bubble{background-color:${dark?'#405f82':'#38618b'}!important;color:#fff!important}
+ ${incoming}{background-color:${codeColor}!important;color:${ink}!important}
+ ${outgoing}{background-color:${dark?'#405f82':'#38618b'}!important;color:#fff!important}
  :root [data-browser-comment-editor-surface] > .bg-surface-elevated-secondary > .bg-inherit{background:transparent!important}
  :root{--cwb-control-background:${controlBackground};--cwb-control-filter:${controlFilter};--cwb-raised-background:${raisedColor};--cwb-raised-filter:${raisedFilter};--color-surface:transparent!important;--color-surface-canvas:transparent!important;--color-surface-secondary:rgba(${shade},.22)!important;--color-surface-tertiary:rgba(${shade},.35)!important;--color-surface-card:${controlColor}!important;--color-surface-elevated:${raisedColor}!important;--color-surface-elevated-secondary:${raisedColor}!important;--app-color-background-surface:transparent!important;--app-color-background-surface-under:transparent!important;--app-color-background-elevated-primary:${raisedColor}!important;--app-color-background-elevated-secondary:${raisedColor}!important;--app-color-background-elevated-secondary-opaque:${raisedColor}!important;--app-color-background-elevated-tertiary-opaque:${raisedColor}!important;--app-color-background-control:${controlColor}!important;--color-background-panel:transparent!important;--color-background-tooltip-classic:${raisedColor}!important;--color-background-composer-surface:${controlColor}!important;--color-background-composer-action-bar:transparent!important;--color-background-primary-soft:${controlColor}!important;--color-background-primary-soft-alpha:${controlColor}!important;--color-background-neutral-soft-alpha:rgba(${dark?'233,239,245':'21,33,44'},.08)!important;--app-shell-panel-background:transparent!important;--app-shell-sidebar-popover-background:${raisedColor}!important}
  :root :is(${raisedSelectors}):not(.group\\/diff-preview,:where(${anchorHost})){background:var(--cwb-raised-background)!important;backdrop-filter:var(--cwb-raised-filter)!important;color:${ink}!important;--color-text:${ink};--color-text-primary:${ink};--color-text-secondary:${secondary};--color-text-tertiary:${secondary};--color-surface:transparent!important;--color-surface-canvas:transparent!important;--color-surface-secondary:transparent!important;--color-surface-elevated:transparent!important;--color-surface-elevated-secondary:transparent!important;--app-color-background-elevated-primary:transparent!important;--app-color-background-elevated-secondary:transparent!important;--app-color-background-elevated-secondary-opaque:transparent!important;--app-color-background-elevated-tertiary-opaque:transparent!important}
@@ -141,7 +143,7 @@ export function paintShell(config){
  // Remove legacy bridge geometry once; native layout owns transcript spacing.
  if(window.__cwbLayout){window.__cwbLayout.dispose?.();delete window.__cwbLayout;for(const e of document.querySelectorAll('[data-cwb-thread-space],[style*="--cwb-footer-height"]')){e.removeAttribute('data-cwb-thread-space');e.style.removeProperty('--cwb-footer-height');}}
  // Sticky code retains its own local clip; the transcript uses browser overflow.
- if(window.__cwbTranscriptPaint&&window.__cwbTranscriptPaint.version!==13)window.__cwbTranscriptPaint.dispose();
+ if(window.__cwbTranscriptPaint&&window.__cwbTranscriptPaint.version!==14)window.__cwbTranscriptPaint.dispose();
  if(!window.__cwbTranscriptPaint){
   const codeMarked=new Set(),observed=new Set(),pendingCode=new Set();
   let frame=0,codeFrame=0,disposed=false;
@@ -210,30 +212,134 @@ export function paintShell(config){
     changed.has(root.closest('[data-app-action-timeline-scroll] > *')))));
   });
   const layout=watchScrollLayout();
+  const reading=watchReading();
   const mutation=new MutationObserver(changes=>{
    layout.changed(changes);
+   reading.changed(changes);
    readingAnchor?.changed(changes);
    if(window.__cwbTranscriptPaint.codeEnabled&&changes.some(c=>[...c.addedNodes,...c.removedNodes].some(n=>n.nodeType===1&&
     (n.matches(structureSelector)||n.querySelector(structureSelector)))))queue();
   });
   mutation.observe(document.body,{childList:true,subtree:true});
   document.addEventListener('scroll',scrollPaint,{capture:true,passive:true});window.addEventListener('resize',queue);
-  window.__cwbTranscriptPaint={version:13,codeEnabled:sync.code,refresh(anchorSupported){
+  window.__cwbTranscriptPaint={version:14,codeEnabled:sync.code,refresh(anchorSupported){
    if(anchorSupported)readingAnchor??=watchReadingAnchor();
    else{readingAnchor?.dispose();readingAnchor=null;}
    readingAnchor?.refresh();update();
   },dispose(){
    disposed=true;cancelAnimationFrame(frame);cancelAnimationFrame(codeFrame);resize.disconnect();mutation.disconnect();
-   readingAnchor?.dispose();layout.dispose();
+   readingAnchor?.dispose();layout.dispose();reading.dispose();
    document.removeEventListener('scroll',scrollPaint,true);window.removeEventListener('resize',queue);
    for(const e of codeMarked)cleanCode(e);delete window.__cwbTranscriptPaint;
   }};
  }
  window.__cwbTranscriptPaint.codeEnabled=sync.code;window.__cwbTranscriptPaint.refresh(testedBuild);
+ window.__cwbReading.refresh(config.reading?.mode==='auto',readingStyles);
  window.__cwbApplyWidgets?.(config)?.catch(error=>{if(window.__cwbWidgets)window.__cwbWidgets.status={phase:'unsupported',reason:error.message}});
  window.__cwbDecorate?.(config);
  window.__cwbStartupAppearance?.dispose();
  return {painted:true,dark,sharedOverlay:overlay,composerOverlay:sync.composer ? controlOpacity : null,surfaces:sync};
+
+ // Local paint only. Switching temporary reading does not repaint the shell,
+ // remount the scene or touch the media player's pause and volume state.
+ function readingStyles(temporary){
+  const alpha=(key,fallback)=>{
+   const value=config.reading?.[key];
+   return Math.max(temporary ? .9 : 0,Math.min(1,(Number.isFinite(value)?value:fallback)/100));
+  };
+  const strength=alpha('strength',75),sent=alpha('dotOutgoing',75);
+  const sheet=`rgba(${shade},${strength})`;
+  // Preserve the established syntax contrast floor at the lowest setting.
+  const codeAlpha=readingOpacity+(1-readingOpacity)*strength;
+  return `
+   :root [data-cwb-reading-reply],
+   [data-app-action-timeline-scroll] :is(.katex-display,.math-display,[data-math-block],math[display="block"]):not(:where([data-user-message-bubble] *,[data-cwb-reading-reply] *)){
+    background-color:${sheet}!important;border-radius:6px;box-shadow:0 0 0 4px ${sheet}
+   }
+   ${sync.code?`:root [data-app-action-timeline-scroll] [data-code-block][data-markdown-copy="code-block"]{background-color:rgba(${shade},${codeAlpha})!important}`:''}
+   ${incoming}{background-color:rgba(${shade},${alpha('dotIncoming',75)})!important}
+   ${outgoing}{background-color:rgba(32,70,109,${sent})!important;color:${dark||sent>=.55?'#fff':ink}!important}
+   ${sync.composer?`:root [data-composer-surface-variant][data-composer-layout]{--cwb-control-background:rgba(${shade},${alpha('composer',60)})}`:''}
+   :root :is(${raisedSelectors}){--cwb-raised-background:rgba(${shade},${alpha('menus',85)})}
+  `;
+ }
+
+ function watchReading(){
+  const selector='[data-app-action-timeline-scroll] :is([data-markdown-text-style="assistant-message"],[data-response-update-host] > [data-selected-text-overlay-target][data-markdown-text-style]):not(:where([data-user-message-bubble] *))';
+  const mark='data-cwb-reading-reply';
+  const sheet=document.createElement('style');
+  const replies=new Set(),visible=new Map();
+  let automatic=false,temporary=false,styles,visibility,resize;
+  function paint(target,height){
+   visible.set(target,height);
+   target.toggleAttribute(mark,height>0&&(temporary||height>=144));
+  }
+  function stop(){
+   visibility?.disconnect();resize?.disconnect();visibility=resize=null;
+   for(const reply of visible.keys())reply.removeAttribute(mark);
+   replies.clear();visible.clear();sheet.remove();
+  }
+  function add(reply){
+   if(replies.has(reply))return;
+   reply.removeAttribute(mark);replies.add(reply);visibility.observe(reply);
+  }
+  function remove(reply){
+   if(!replies.delete(reply))return;
+   visibility.unobserve(reply);resize.unobserve(reply);visible.delete(reply);reply.removeAttribute(mark);
+  }
+  function apply(){
+   if(!automatic&&!temporary){stop();return;}
+   sheet.textContent=styles(temporary);
+   if(!sheet.isConnected)document.head.append(sheet);
+   if(visibility)return;
+   // Only intersecting replies need resize tracking while text streams in.
+   resize=new ResizeObserver((entries,observer)=>{
+    if(observer!==resize)return;
+    for(const {target,contentRect}of entries)if(visible.has(target))paint(target,contentRect.height);
+   });
+   visibility=new IntersectionObserver((entries,observer)=>{
+    if(observer!==visibility)return;
+    for(const {target,isIntersecting,boundingClientRect}of entries){
+     if(!replies.has(target))continue;
+     if(isIntersecting){paint(target,boundingClientRect.height);resize.observe(target);}
+     else{resize.unobserve(target);visible.delete(target);target.removeAttribute(mark);}
+    }
+   });
+   document.querySelectorAll(selector).forEach(add);
+  }
+  function setTemporary(value){
+   if(temporary===value)return;
+   temporary=value;
+   apply();
+   for(const [reply,height]of visible)paint(reply,height);
+   window.dispatchEvent(new CustomEvent('cwb-reading-change',{detail:{temporary}}));
+  }
+  function shortcut(event){
+   if(event.defaultPrevented||event.repeat||event.isComposing||event.keyCode===229)return;
+   if(event.code!=='KeyR'||!event.ctrlKey||!event.altKey||!event.shiftKey||event.metaKey)return;
+   event.preventDefault();setTemporary(!temporary);
+  }
+  window.addEventListener('keydown',shortcut);
+  window.__cwbReading={get temporary(){return temporary;},setTemporary,
+   refresh(enabled,render){automatic=enabled;styles=render;apply();}
+  };
+  return {
+   changed(changes){
+    if(!visibility)return;
+    for(const {addedNodes,removedNodes}of changes){
+     for(const node of removedNodes)if(node.nodeType===1){
+      remove(node);
+      if(node.childElementCount)node.querySelectorAll('[data-markdown-text-style]').forEach(remove);
+     }
+     for(const node of addedNodes)if(node.nodeType===1){
+      if(node.matches(selector))add(node);
+      if(node.childElementCount)node.querySelectorAll(selector).forEach(add);
+     }
+    }
+   },
+   dispose(){stop();window.removeEventListener('keydown',shortcut);delete window.__cwbReading;}
+  };
+ }
 
  // Only structural changes can affect this guard. Keeping it out of the
  // stylesheet avoids rechecking the transcript subtree while the user types.

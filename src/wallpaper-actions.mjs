@@ -15,7 +15,7 @@ import {readWallpaperProperties,validatePropertyPatch,propertyDefinitions,effect
 import {currentEngineSource,getCurrentEngineProject,inspectEngineProject} from './wallpaper-engine-source.mjs';
 import {commitConverted,removeManagedFile} from './media-store.mjs';
 import {describeProject,realtimeProfile,gpuProfile,findWorkshopProject} from './realtime-source.mjs';
-import {sanitizeVisual,appearanceSnapshot,parsePreset,nextRotation} from './appearance-model.mjs';
+import {sanitizeVisual,sanitizeReading,appearanceSnapshot,parsePreset,nextRotation} from './appearance-model.mjs';
 import {AUDIO_FPS_OPTIONS,normalizeAudioFps} from './system-media.mjs';
 import {DISPLAY_TIERS,effectiveMediaSettings,effectiveEntry} from './display-tiers.mjs';
 import {libraryGroups} from './library-model.mjs';
@@ -349,6 +349,10 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    return {config:settings,message:req.audio?'音频响应已开启，频谱更新上限 '+audioFps+' 次/秒；实际响应受渲染帧率和音频组件限制。':'音频响应已关闭；歌曲信息按独立开关设置。'};
   }
   if(req.action==='system-media-control'){if(typeof services.controlMedia!=='function')throw Error('系统媒体未启用');if(typeof req.sourceId!=='string'||!req.sourceId||req.sourceId.length>200)throw Error('播放器身份已失效，请等待媒体信息刷新');await services.controlMedia(req.command,req.sourceId);return {message:'已向当前播放器执行操作。'};}
+  if(req.action==='reading'){
+   if(!req.values||typeof req.values!=='object'||Array.isArray(req.values))throw Error('阅读设置无效');
+   return commitAppearance({reading:sanitizeReading({...settings.reading,...req.values})});
+  }
   if(req.action==='visual'){
    return commitAppearance({visual:sanitizeVisual({...settings.visual,...req.values})});
   }

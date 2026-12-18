@@ -7,6 +7,18 @@ export function sanitizeVisual(values={}){
  for(const [key,value]of Object.entries(values)){if(!(key in visualDefaults))throw Error('不支持的外观字段：'+key);if(key in ranges){const [min,max]=ranges[key];if(!Number.isFinite(value)||value<min||value>max)throw Error('外观参数超出范围：'+key);}else if(key in choices){if(!choices[key].includes(value))throw Error('外观选项无效：'+key);}else if(key==='fxColor'){if(typeof value!=='string'||!/^#[0-9a-f]{6}$/i.test(value))throw Error('特效颜色无效');}else if(typeof value!=='boolean')throw Error('外观开关无效：'+key);result[key]=value;}
  return result;
 }
+export function sanitizeReading(values={}){
+ if(!values||typeof values!=='object'||Array.isArray(values))throw Error('阅读配置无效');
+ const result={mode:'off',strength:75,dotIncoming:75,dotOutgoing:75,composer:60,menus:85};
+ for(const [key,value]of Object.entries(values)){
+  if(!Object.hasOwn(result,key))throw Error('不支持的阅读字段：'+key);
+  if(key==='mode'){
+   if(!['off','auto'].includes(value))throw Error('阅读模式无效');
+  }else if(!Number.isFinite(value)||value<0||value>100)throw Error('阅读参数超出范围：'+key);
+  result[key]=value;
+ }
+ return result;
+}
 export function appearancePalette(settings){
  const palette=settings.palette||{r:20,g:22,b:28,dark:true},theme=settings.visual?.theme;
  return theme==='light'?{r:240,g:242,b:246,dark:false}:theme==='dark'?{r:20,g:22,b:28,dark:true}:palette;
@@ -26,12 +38,12 @@ export function createPaletteTracker(settings){
   palettes.set(id,{...palette});return palette;
  };
 }
-export function appearanceSnapshot(settings){return {visual:sanitizeVisual(settings.visual),darkOverlay:settings.darkOverlay??.4,lightOverlay:settings.lightOverlay??.4,pauseOnBlur:settings.pauseOnBlur!==false,surfaceSync:{code:settings.surfaceSync?.code!==false,embedded:settings.surfaceSync?.embedded!==false}};}
+export function appearanceSnapshot(settings){return {visual:sanitizeVisual(settings.visual),reading:sanitizeReading(settings.reading),darkOverlay:settings.darkOverlay??.4,lightOverlay:settings.lightOverlay??.4,pauseOnBlur:settings.pauseOnBlur!==false,surfaceSync:{code:settings.surfaceSync?.code!==false,embedded:settings.surfaceSync?.embedded!==false}};}
 export function parsePreset(input){
  if(typeof input!=='string'||input.length>65536)throw Error('预设文件过大或无效');let value;try{value=JSON.parse(input);}catch{throw Error('预设不是有效 JSON');}
  if(value?.format!=='codex-wallpaper-appearance'||value.version!==1||typeof value.name!=='string'||!value.name.trim()||value.name.length>80)throw Error('不支持此预设格式或版本');
  const p=value.appearance;if(!p||!Number.isFinite(p.darkOverlay)||p.darkOverlay<.25||p.darkOverlay>.85||!Number.isFinite(p.lightOverlay)||p.lightOverlay<.25||p.lightOverlay>.85||typeof p.pauseOnBlur!=='boolean')throw Error('预设中的遮罩或播放设置无效');
- return {name:value.name.trim(),appearance:{visual:sanitizeVisual(p.visual),darkOverlay:p.darkOverlay,lightOverlay:p.lightOverlay,pauseOnBlur:p.pauseOnBlur,surfaceSync:{code:p.surfaceSync?.code!==false,embedded:p.surfaceSync?.embedded!==false}}};
+ return {name:value.name.trim(),appearance:appearanceSnapshot(p)};
 }
 export function rotationCandidates(settings){
  const rotation=settings.rotation||{},hidden=new Set(settings.hiddenWallpaperIds||[]),ids=new Set(rotation.ids||[]);

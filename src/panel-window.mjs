@@ -147,6 +147,15 @@ export function installPanelWindow(host,shadow,dialog){
  .cwb-inline-note{margin:0!important;padding:8px 14px;font-size:11.5px;color:var(--cwb-muted);background:var(--cwb-canvas)}
  .cwb-inline-note:empty{display:none}
  #cwb-visual{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+ #cwb-reading-row .cwb-seg{flex-wrap:nowrap}
+ #cwb-reading-details{border-top:1px solid var(--cwb-hairline)}
+ #cwb-reading-preview{position:relative;display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-bottom:1px solid var(--cwb-hairline);font-size:12px;line-height:1.45;background:linear-gradient(135deg,#779cb8,#e2bfab 53%,#717897)}
+ :host([data-cwb-theme="dark"]) #cwb-reading-preview{background:linear-gradient(135deg,#233f56,#815769 55%,#303958)}
+ #cwb-reading-preview>*{border-radius:9px;padding:5px 10px;max-width:100%;overflow-wrap:anywhere}
+ #cwb-reading-preview [data-preview="dotIncoming"]{align-self:flex-start}
+ #cwb-reading-preview [data-preview="dotOutgoing"]{align-self:flex-end}
+ #cwb-reading-preview [data-preview="menus"]{position:absolute;right:18px;top:49px;border:1px solid var(--cwb-hairline);box-shadow:0 2px 6px #0001}
+ #cwb-reading-preview [data-preview="composer"]{border:1px solid var(--cwb-hairline);border-radius:14px}
  .cwb-rot-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
  .cwb-rot-actions{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
  #cwb-rotation-clear,#cwb-rotation-approve-all{min-height:26px;padding:0 10px;font-size:12px}

@@ -286,7 +286,7 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
   const n=Number(value);if(!Number.isFinite(n))return '';
   if(['glassBlur','wallpaperBlur','fontSize','parallax','fxClickSize','fxTrailWidth'].includes(key))return Math.round(n)+'px';
   if(['glassOpacity','brightness','volume'].includes(key))return Math.round(n*100)+'%';
-  if(['fxClickGlow','fxTrailGlow','fxOpacity'].includes(key))return Math.round(n)+'%';
+  if(['fxClickGlow','fxTrailGlow','fxOpacity','reading'].includes(key))return Math.round(n)+'%';
   if(key==='speed')return n.toFixed(2).replace(/\.00$/,'')+'×';
   if(['transitionMs','fxTrailLength'].includes(key))return Math.round(n)+'ms';
   return String(n);
@@ -294,6 +294,80 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
  const syncSliderVisual=(input,key)=>{const min=Number(input.min||0),max=Number(input.max||100),val=Number(input.value||0);input.style.setProperty('--cwb-range-pct',(max>min?Math.max(0,Math.min(100,((val-min)/(max-min))*100)):0)+'%');const out=input.parentElement?.querySelector('output');if(out)out.textContent=formatVisualValue(key,input.value);};
  const visualSegMaps={theme:{auto:'跟随壁纸',light:'浅色',dark:'深色'},fxClickStyle:{ripple:'涟漪',spark:'星火',both:'两者'},fxTrailStyle:{comet:'彗星',dust:'星尘'},fxColorMode:{accent:'跟随壁纸',rainbow:'彩虹',custom:'自定义'},fxBlend:{auto:'自动',screen:'滤色',normal:'普通',lighten:'变亮'}};
  const makeGroup=(parent,title)=>{const cap=document.createElement('p');cap.className='cwb-group-label';cap.textContent=title;const box=document.createElement('div');box.className='cwb-inset-group';parent.append(cap,box);return box;};
+ const preferences=makeGroup(fields,'阅读与偏好');
+ const reading=document.createElement('div');
+ reading.className='cwb-setting-row';reading.id='cwb-reading-row';
+ reading.innerHTML='<span class="cwb-row-meta"><span class="cwb-row-title">阅读模式</span><span class="cwb-row-desc" id="cwb-reading-note"></span></span>'+
+  '<span class="cwb-row-ctrl"><span role="group" aria-label="阅读模式" class="cwb-seg"></span>'+
+  '<button type="button" id="cwb-reading-more" class="cwb-soft-btn" aria-expanded="false" aria-controls="cwb-reading-details">调节</button></span>';
+ const details=document.createElement('div');details.id='cwb-reading-details';details.hidden=true;
+ details.innerHTML='<div id="cwb-reading-preview" aria-label="阅读底色示例">'+
+  '<div data-preview="strength">湖面映着远山，日落后会渐渐起雾。</div>'+
+  '<div data-preview="dotIncoming">明天几点出发？</div><div data-preview="dotOutgoing">早上八点。</div>'+
+  '<div data-preview="composer">输入消息…</div><span data-preview="menus">复制</span></div>'+
+  '<p class="cwb-inline-note">底色越实，背景越淡。临时阅读可用 Ctrl + Alt + Shift + R 切换。</p>';
+ preferences.append(reading,details);
+ const modes={off:'关闭',auto:'自动',temporary:'临时'};
+ const defaults={strength:75,dotIncoming:75,dotOutgoing:75,composer:60,menus:85};
+ const labelsReading={strength:'长回复、代码与公式',dotIncoming:'Dot 收到的气泡',dotOutgoing:'Dot 发出的气泡',composer:'输入框',menus:'菜单与弹窗'};
+ const previewReading=()=>{
+  const dark=host.dataset.cwbTheme==='dark';
+  const palette=config.palette?.dark===dark?config.palette:dark?{r:30,g:38,b:49}:{r:239,g:240,b:245};
+  for(const el of details.querySelectorAll('[data-preview]')){
+   const key=el.dataset.preview,outgoing=key==='dotOutgoing';
+   const alpha=Math.max(window.__cwbReading?.temporary ? .9 : 0,Number($('cwb-read-'+key).value)/100);
+   el.style.backgroundColor='rgba('+(outgoing?'32,70,109':[palette.r,palette.g,palette.b].join(','))+','+alpha+')';
+   el.style.color=outgoing&&(dark||alpha>=.55)?'white':dark?'#e9eff5':'#15212c';
+  }
+ };
+ const refreshReading=()=>{
+  const active=window.__cwbReading?.temporary?'temporary':config.reading?.mode||'off';
+  for(const key of Object.keys(modes)){
+   const button=$('cwb-reading-'+key);
+   button.classList.toggle('active',active===key);
+   button.setAttribute('aria-pressed',String(active===key));
+  }
+  $('cwb-reading-note').textContent=active==='temporary'?'仅此窗口，再点临时退出':active==='auto'?'加强长回复、代码和公式的底色':'保留原有聊天底色';
+  for(const [key,value]of Object.entries(defaults)){
+   const input=$('cwb-read-'+key);
+   input.value=config.reading?.[key]??value;
+   syncSliderVisual(input,'reading');
+  }
+  if(!details.hidden)previewReading();
+ };
+ for(const [key,title]of Object.entries(modes)){
+  const btn=control('button','cwb-reading-'+key);btn.type='button';btn.className='cwb-seg-btn';btn.textContent=title;
+  if(key==='temporary'){btn.title='切换临时阅读 · Ctrl + Alt + Shift + R';btn.setAttribute('aria-keyshortcuts','Control+Alt+Shift+R');}
+  btn.onclick=async()=>{
+   const api=window.__cwbReading;
+   if(key==='temporary'){
+    if(!api){tools.message('请先应用壁纸，再开启临时阅读。');return;}
+    api.setTemporary(!api.temporary);return;
+   }
+   if((config.reading?.mode||'off')!==key&&!await busy(()=>send({action:'reading',values:{mode:key}})))return;
+   window.__cwbReading?.setTemporary(false);
+   refreshReading();
+  };
+  reading.querySelector('.cwb-seg').append(btn);
+ }
+ for(const [key,title]of Object.entries(labelsReading)){
+  const row=document.createElement('label');row.className='cwb-setting-row cwb-range-field';
+  const caption=document.createElement('span');caption.className='cwb-row-title';caption.textContent=title;
+  const wrap=document.createElement('span');wrap.className='cwb-row-ctrl cwb-slider-wrap';
+  const input=control('input','cwb-read-'+key);input.type='range';input.min=0;input.max=100;input.step=1;
+  input.setAttribute('aria-label',title+'底色不透明度');
+  input.oninput=()=>{syncSliderVisual(input,'reading');previewReading();};
+  input.onchange=()=>busy(()=>send({action:'reading',values:{[key]:input.valueAsNumber}}));
+  wrap.append(input,document.createElement('output'));row.append(caption,wrap);details.append(row);
+ }
+ $('cwb-reading-more').onclick=()=>{
+  const btn=$('cwb-reading-more');
+  details.hidden=!details.hidden;btn.setAttribute('aria-expanded',String(!details.hidden));btn.textContent=details.hidden?'调节':'收起';
+  if(!details.hidden)previewReading();
+ };
+ window.addEventListener('cwb-reading-change',refreshReading);
+ const disposePanel=host.__cwbDispose;
+ host.__cwbDispose=()=>{window.removeEventListener('cwb-reading-change',refreshReading);disposePanel?.();};
  const gGlass=makeGroup(fields,'界面主题与玻璃质感'),gMedia=makeGroup(fields,'字体与动态细节'),gFx=makeGroup(fxSection,'光标点击与拖尾特效');
  const fxChildren=document.createElement('div');fxChildren.id='cwb-fx-children';fxChildren.className='cwb-fx-children';
  const fxChildKeys=new Set(['fxClick','fxTrail','fxClickStyle','fxTrailStyle','fxColorMode','fxColor','fxClickSize','fxClickGlow','fxTrailLength','fxTrailWidth','fxTrailGlow','fxOpacity','fxBlend']);
@@ -521,6 +595,7 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
    refreshAuthor();
    refreshSaved(refresh);
    refreshVisual();
+   refreshReading();
    refreshDisplay();
    refreshPresets();
    refreshRotation();

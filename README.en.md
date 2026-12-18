@@ -165,6 +165,7 @@ All everyday settings are saved directly in the panel without editing JSON files
 | **Resolution & frame rate** | **画质与播放** (*Quality & Playback*): pick from 6 display tiers (2K up to `2560 / 30 FPS`, 4K at `3840×2160`) or expand **自定义播放规格与 WebGL 细节** (*Custom Playback & WebGL Details*, default `1280` wide, `24 FPS`) |
 | **Switch render engine** | **画质与播放 → 渲染方式** (*Render Mode*): choose WebGL GPU scene, native capture, native AMD H.264 hardware transport, or experimental Chromium Web |
 | **Readability & glass UI** | **外观与遮罩** (*Appearance & Shade*): adjust shade opacity, glass opacity & blur, background brightness, light/dark theme, font family, and font size |
+| **Reading mode** | In **外观与遮罩** (*Appearance & Shade*), turn on automatic backdrops for long replies, code, and formulas. Adjust incoming and outgoing Dot bubbles, the composer, and menus separately. Reading mode defaults to off. Press `Ctrl+Alt+Shift+R` to toggle a stronger backdrop for this window only. Presets omit the temporary state. |
 | **Native code/embed surfaces** | **适配与管理** (*Adaptation & Management*): preserve native backgrounds for code/terminal or embedded pages, or click **执行扫描** (*Run Scan*, **Ctrl+Alt+Shift+W**) |
 | **Scene author options** | **特效与联动 → 当前壁纸的作者属性** (*Author Properties*): configure per-wallpaper toggles, sliders, and colors |
 | **Parallax & cursor FX** | Enable parallax in **外观与遮罩**, and click ripples / cursor trails in **特效与联动** (*Effects & Media*) |

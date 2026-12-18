@@ -8,7 +8,7 @@ const cwd=path.resolve(import.meta.dirname,'..');
 const unitFiles=(await readdir(import.meta.dirname)).filter(file=>file.endsWith('.test.mjs')).sort();
 const tests={
  unit:[['node','--test','--test-concurrency=1',...unitFiles.map(file=>'test/'+file)],['node','tools/check-release.mjs']],
- ui:['panel-entry','panel-controls','batch-panel','storage-panel','automatic-surfaces','theme-contrast','dot-reading','code-reading','style-invalidation'].map(integration),
+ ui:['panel-entry','panel-controls','batch-panel','storage-panel','preferences-panel','automatic-surfaces','theme-contrast','dot-reading','reading-mode','code-reading','style-invalidation'].map(integration),
  render:['integration.mjs','import-host-integration.mjs','direct-media-host-integration.mjs','lifetime-integration.mjs','rotation-host-integration.mjs','recovery-host-integration.mjs','runtime-status-integration.mjs',
   'resource-cache-integration.mjs','webwallgl-integration.mjs','browser-web-integration.mjs'].map(file=>['node','test/'+file]),
  startup:[...['startup-priority','startup-transition'].map(integration),
