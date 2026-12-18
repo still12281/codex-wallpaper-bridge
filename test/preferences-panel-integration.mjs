@@ -68,8 +68,8 @@ try{
  assert.equal((await saved()).reading.mode,'auto');
  await click('cwb-reading-more');
  await ui('const el=$("cwb-read-strength");el.value="82";el.dispatchEvent(new Event("input"));el.dispatchEvent(new Event("change"));return true');
- await until(async()=>(await saved()).reading?.strength===82);
  await idle();
+ assert.equal((await saved()).reading.strength,82);
  const persisted=await readFile(settingsFile,'utf8');
  await click('cwb-reading-temporary');
  assert(await ui('return window.__cwbReading.temporary&&$("cwb-reading-temporary").getAttribute("aria-pressed")==="true"'));
@@ -80,8 +80,51 @@ try{
  await until(()=>ui('return !document.getElementById("reply").hasAttribute("data-cwb-reading-reply")'));
  assert(await ui('return window.fixtureScene===window.__codexWallpaperBridge'));
  await click('cwb-reading-more');
+ await click('cwb-tab-advanced');
+ await ui('$("cwb-preset-name").value="Fixture preset";return true');
+ await click('cwb-preset-save');await idle();
+ assert.equal((await saved()).presets.length,1);
+ await click('cwb-tab-appearance');
+ const local=()=>ui('return $("cwb-scope-local").getAttribute("aria-pressed")==="true"');
+ await click('cwb-scope-local');await until(local);await idle();
+ assert(await ui('return $("visual-fxEnabled").disabled&&$("visual-volume").disabled&&$("visual-speed").disabled'));
+ await click('cwb-reading-auto');await idle();
+ await click('cwb-tab-wallpapers');
+ await ui('const el=$("shade");el.value="65";el.dispatchEvent(new Event("input"));el.dispatchEvent(new Event("change"));return true');
+ await idle();
+ // Read only after the host acknowledges its atomic rename on Windows.
+ assert.equal((await saved()).wallpaperPreferences?.a?.darkOverlay,.65);
+ assert.equal((await saved()).darkOverlay,settings.darkOverlay);
+ assert.equal((await saved()).reading.mode,'off');
+ const select=async(id,expected)=>{
+  await ui('s.querySelector("[data-saved-id='+id+']").click();return true');
+  assert.equal((await saved()).selectedId,expected);
+  await click('library-apply');
+  await idle();
+  assert.equal((await saved()).selectedId,id);
+ };
+ await select('b','a');
+ assert(!await local());
+ assert.equal(await ui('return $("shade").value'),'40');
+ assert(await ui('return $("cwb-reading-off").getAttribute("aria-pressed")==="true"'));
+ await select('a','b');
+ assert(await local());
+ assert.equal(await ui('return $("shade").value'),'65');
+ assert(await ui('return $("cwb-reading-auto").getAttribute("aria-pressed")==="true"'));
+ await click('cwb-tab-appearance');
+ assert(await ui('return $("cwb-scope-preset").options.length===1'));
+ await click('cwb-scope-apply');await idle();
+ assert.equal(await ui('return $("shade").value'),'40');
+ assert(await local());
+ assert(await ui('return $("cwb-reading-off").getAttribute("aria-pressed")==="true"'));
+ await click('cwb-scope-global');await click('cwb-choice-cancel');
+ assert(await local());
+ await click('cwb-scope-global');await click('cwb-choice-confirm');
+ await until(async()=>!await local());await idle();
+ assert.equal(await ui('return $("shade").value'),'40');
+ assert(!(await saved()).wallpaperPreferences?.a);
  assert.equal(errors,'');
- console.log(JSON.stringify({kind:'isolated-preferences-panel',reading:true}));
+ console.log(JSON.stringify({kind:'isolated-preferences-panel',reading:true,scopes:true}));
 }finally{
  if(c){await c.call('Browser.close').catch(()=>{});c.close();}
  if(host?.exitCode===null)host.kill();

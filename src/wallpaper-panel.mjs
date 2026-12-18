@@ -1,9 +1,9 @@
 export function installPanel(config,token){
  const previous=window.__cwbPanelHost||document.getElementById('codex-wallpaper-controls');
- if(previous?.__cwbToken===token&&previous.__cwbPanelVersion===50){previous.__cwbPlace?.();previous.__cwbRenderConfig?.(config);return;}
+ if(previous?.__cwbToken===token&&previous.__cwbPanelVersion===51){previous.__cwbPlace?.();previous.__cwbRenderConfig?.(config);return;}
  previous?.__cwbDispose?.();previous?.remove();
  const host=document.createElement('div');host.id='codex-wallpaper-controls';host.style.cssText='position:static;display:inline-flex;align-items:center;flex:0 0 auto;margin-inline-end:8px;app-region:no-drag;-webkit-app-region:no-drag';
- host.__cwbToken=token;host.__cwbPanelVersion=50;let features=null,scanShortcut=null,scanToastTimer=null,updateTimer=null;
+ host.__cwbToken=token;host.__cwbPanelVersion=51;let features=null,scanShortcut=null,scanToastTimer=null,updateTimer=null;
  window.__cwbPanelHost=host;
  const s=host.attachShadow({mode:'open'});
  const menuButtonStyle=selector=>`
@@ -113,7 +113,9 @@ export function installPanel(config,token){
  const kindLabel=document.createElement('label');kindLabel.innerHTML='搜索类型<select id="engine-kind"><option value="engine">Wallpaper Engine 壁纸</option><option value="media">其它图片 / 视频（指定文件夹）</option></select>';picker.querySelector('.cwb-picker-head').after(kindLabel);
  let seq=0,activeImportId=null,importCancelled=false;const pending=new Map();
  const offlineMessage='壁纸宿主无响应。请运行壁纸数据目录中的 Repair.cmd。';
+ const scopedActions=new Set(['preference-scope','appearance','reading','visual','preset-save','preset-export','preset-apply','system-media-config','playback']);
  const send=payload=>new Promise((resolve,reject)=>{
+  if(scopedActions.has(payload.action))payload={selectedId:config.selectedId,localPreferences:!!config.localPreferences,...payload};
   const id=++seq,repair=payload.action==='wallpaper-repair';
   if(repair&&typeof window.__codexWallpaperSend!=='function'){reject(Error(offlineMessage));return;}
   const timeout=(duration,text)=>setTimeout(()=>{pending.delete(id);reject(Error(text));},duration);

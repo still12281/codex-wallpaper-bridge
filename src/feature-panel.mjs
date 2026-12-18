@@ -295,6 +295,57 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
  const visualSegMaps={theme:{auto:'跟随壁纸',light:'浅色',dark:'深色'},fxClickStyle:{ripple:'涟漪',spark:'星火',both:'两者'},fxTrailStyle:{comet:'彗星',dust:'星尘'},fxColorMode:{accent:'跟随壁纸',rainbow:'彩虹',custom:'自定义'},fxBlend:{auto:'自动',screen:'滤色',normal:'普通',lighten:'变亮'}};
  const makeGroup=(parent,title)=>{const cap=document.createElement('p');cap.className='cwb-group-label';cap.textContent=title;const box=document.createElement('div');box.className='cwb-inset-group';parent.append(cap,box);return box;};
  const preferences=makeGroup(fields,'阅读与偏好');
+ const scopeRow=document.createElement('div');scopeRow.id='cwb-preference-row';scopeRow.className='cwb-setting-row';
+ scopeRow.innerHTML='<span class="cwb-row-meta"><span class="cwb-row-title">设置范围</span><span class="cwb-row-desc" id="cwb-scope-note"></span></span>'+
+  '<span class="cwb-row-ctrl"><span role="group" aria-label="设置范围" class="cwb-seg">'+
+  '<button type="button" class="cwb-seg-btn" id="cwb-scope-global" data-cwb-control>跟随全局</button>'+
+  '<button type="button" class="cwb-seg-btn" id="cwb-scope-local" data-cwb-control>此壁纸单独设置</button></span></span>';
+ const scopePreset=document.createElement('div');scopePreset.className='cwb-setting-row';scopePreset.hidden=true;
+ scopePreset.innerHTML='<label class="cwb-row-title" for="cwb-scope-preset">从预设开始</label>'+
+  '<span class="cwb-row-ctrl"><select id="cwb-scope-preset" data-cwb-control></select>'+
+  '<button type="button" id="cwb-scope-apply" class="cwb-soft-btn" data-cwb-control>应用</button></span>';
+ preferences.append(scopeRow,scopePreset);
+ const setScope=async(local,presetId)=>{
+  if(tools.isBusy?.())return;
+  const selectedId=config.selectedId,localPreferences=!!config.localPreferences;
+  if(!selectedId||local===localPreferences&&!presetId)return;
+  if(!local&&!await tools.askChoice('恢复跟随全局','清除此壁纸的单独外观、阅读和频谱设置。保留各渲染版本的画质与帧率。','恢复跟随全局'))return;
+  await busy(async()=>{
+   const result=await send({action:'preference-scope',selectedId,localPreferences,local,presetId});
+   return {...result,message:presetId?'已应用到此壁纸。':local?'后续外观调整仅用于此壁纸。':'已恢复跟随全局。'};
+  });
+ };
+ $('cwb-scope-local').onclick=()=>setScope(true);
+ $('cwb-scope-global').onclick=()=>setScope(false);
+ $('cwb-scope-apply').onclick=()=>setScope(true,$('cwb-scope-preset').value);
+ const refreshScope=()=>{
+  const local=!!config.localPreferences,entry=config.library.find(item=>item.id===config.selectedId);
+  for(const [key,active]of [['global',!local],['local',local]]){
+   const button=$('cwb-scope-'+key);button.classList.toggle('active',active);
+   button.setAttribute('aria-pressed',String(active));button.disabled=!entry;
+  }
+  $('cwb-scope-global').title=local?'恢复跟随全局':'修改全局设置';
+  const note=$('cwb-scope-note');
+  note.textContent=entry?'当前壁纸 · '+(entry.name||'未命名壁纸'):'应用壁纸后可单独设置';
+  note.title=note.textContent;
+  const shadeLabel=$('cwb-shade-row')?.querySelector('.cwb-row-title');
+  if(shadeLabel)shadeLabel.textContent=local?'遮罩浓度 · 仅此壁纸':'遮罩浓度 · 全局';
+  scopePreset.hidden=!local||!config.presets?.length;
+  if(!scopePreset.hidden){
+   const select=$('cwb-scope-preset'),previous=select.value;
+   select.replaceChildren(...config.presets.map(p=>new Option(p.name,p.id)));
+   if(config.presets.some(p=>p.id===previous))select.value=previous;
+  }
+  for(const key of ['fxEnabled','fxClick','fxTrail','volume','parallax','speed']){
+   const input=$('visual-'+key);if(!input)continue;
+   const locked=local&&config.globalVisual&&Object.hasOwn(config.globalVisual,key)&&!config.globalVisual[key];
+   const unsupported=key==='volume'&&entry?.mode!=='webwallgl'||key==='speed'&&local&&!entry?.mime?.startsWith('video/');
+   input.disabled=!!(locked||unsupported);
+   if(key!=='volume'||locked)input.title=locked?'全局已关闭此项':unsupported?'此壁纸不支持此项':'';
+  }
+  const fps=$('cwb-media-audio-fps');
+  fps.title=local&&entry?.mode==='webwallgl'?'频谱上限仅用于此壁纸，音频开关始终全局生效':'音频开关与频谱上限全局生效';
+ };
  const reading=document.createElement('div');
  reading.className='cwb-setting-row';reading.id='cwb-reading-row';
  reading.innerHTML='<span class="cwb-row-meta"><span class="cwb-row-title">阅读模式</span><span class="cwb-row-desc" id="cwb-reading-note"></span></span>'+
@@ -597,6 +648,7 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
    refreshVisual();
    refreshReading();
    refreshDisplay();
+   refreshScope();
    refreshPresets();
    refreshRotation();
    refreshMedia();

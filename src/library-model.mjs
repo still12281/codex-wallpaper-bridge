@@ -19,7 +19,9 @@ export function libraryGroups(entries,selectedId){
    ||group.entries.find(e=>e.mode==='webwallgl')
    ||group.entries.find(e=>e.mode==='realtime')
    ||group.entries[0];
-  return {...group,entry:preferred,id:preferred.id,name:String(preferred.name||'未命名壁纸').replace(/ · (?:视频层|WebGL|实时|网页浏览器)$/,'')};
+  // A library ID is independent of the source path and selected renderer.
+  const logicalId=group.entries[0].id;
+  return {...group,logicalId,entry:preferred,id:preferred.id,name:String(preferred.name||'未命名壁纸').replace(/ · (?:视频层|WebGL|实时|网页浏览器)$/,'')};
  });
 }
 

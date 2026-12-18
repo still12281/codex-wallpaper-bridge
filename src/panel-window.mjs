@@ -147,7 +147,10 @@ export function installPanelWindow(host,shadow,dialog){
  .cwb-inline-note{margin:0!important;padding:8px 14px;font-size:11.5px;color:var(--cwb-muted);background:var(--cwb-canvas)}
  .cwb-inline-note:empty{display:none}
  #cwb-visual{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
- #cwb-reading-row .cwb-seg{flex-wrap:nowrap}
+ #cwb-preference-row .cwb-seg,#cwb-reading-row .cwb-seg{flex-wrap:nowrap}
+ #cwb-scope-note{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+ #cwb-scope-preset{min-width:0;max-width:175px}
+ #cwb-reading-details+.cwb-setting-row{border-top:1px solid var(--cwb-hairline)}
  #cwb-reading-details{border-top:1px solid var(--cwb-hairline)}
  #cwb-reading-preview{position:relative;display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-bottom:1px solid var(--cwb-hairline);font-size:12px;line-height:1.45;background:linear-gradient(135deg,#779cb8,#e2bfab 53%,#717897)}
  :host([data-cwb-theme="dark"]) #cwb-reading-preview{background:linear-gradient(135deg,#233f56,#815769 55%,#303958)}
