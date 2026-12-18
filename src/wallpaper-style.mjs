@@ -141,7 +141,7 @@ export function paintShell(config){
  // Remove legacy bridge geometry once; native layout owns transcript spacing.
  if(window.__cwbLayout){window.__cwbLayout.dispose?.();delete window.__cwbLayout;for(const e of document.querySelectorAll('[data-cwb-thread-space],[style*="--cwb-footer-height"]')){e.removeAttribute('data-cwb-thread-space');e.style.removeProperty('--cwb-footer-height');}}
  // Sticky code retains its own local clip; the transcript uses browser overflow.
- if(window.__cwbTranscriptPaint&&window.__cwbTranscriptPaint.version!==12)window.__cwbTranscriptPaint.dispose();
+ if(window.__cwbTranscriptPaint&&window.__cwbTranscriptPaint.version!==13)window.__cwbTranscriptPaint.dispose();
  if(!window.__cwbTranscriptPaint){
   const codeMarked=new Set(),observed=new Set(),pendingCode=new Set();
   let frame=0,codeFrame=0,disposed=false;
@@ -218,7 +218,7 @@ export function paintShell(config){
   });
   mutation.observe(document.body,{childList:true,subtree:true});
   document.addEventListener('scroll',scrollPaint,{capture:true,passive:true});window.addEventListener('resize',queue);
-  window.__cwbTranscriptPaint={version:12,codeEnabled:sync.code,refresh(anchorSupported){
+  window.__cwbTranscriptPaint={version:13,codeEnabled:sync.code,refresh(anchorSupported){
    if(anchorSupported)readingAnchor??=watchReadingAnchor();
    else{readingAnchor?.dispose();readingAnchor=null;}
    readingAnchor?.refresh();update();
@@ -247,6 +247,37 @@ export function paintShell(config){
   // already at the end and the footer took exactly the missing space.
   let dotPorts=new Set();
   const sizes=new WeakMap();
+  // Virtualized rows can change height during the edit. Capture the old end
+  // before that reflow, and only carry it across a matching footer resize.
+  function rememberEnd(event){
+   for(const p of dotPorts){
+    const prior=sizes.get(p);
+    if(!prior?.footer.contains(event.target)||prior.follow||prior.height!==p.clientHeight)continue;
+    prior.editAtEnd=Math.abs(p.scrollHeight-prior.height-p.scrollTop)<=1;
+    requestAnimationFrame(()=>{
+     if(sizes.get(p)===prior&&p.clientHeight===prior.height)delete prior.editAtEnd;
+    });
+   }
+  }
+  const cancelFollow=event=>{
+   if(event?.type==='keydown'&&!['PageUp','Home','ArrowUp','End','PageDown','ArrowDown'].includes(event.key))return;
+   for(const p of dotPorts){
+    const size=sizes.get(p);
+    if(!size)continue;
+    delete size.editAtEnd;
+    if(size.follow){cancelAnimationFrame(size.follow);size.follow=0;}
+   }
+  };
+  const inputs=['wheel','pointerdown','keydown'];
+  function watchInput(enabled){
+   if(enabled){
+    for(const type of inputs)document.addEventListener(type,cancelFollow,{capture:true,passive:true});
+    document.addEventListener('beforeinput',rememberEnd,true);
+   }else{
+    document.removeEventListener('beforeinput',rememberEnd,true);
+    for(const type of inputs)document.removeEventListener(type,cancelFollow,true);
+   }
+  }
   const dotResize=new ResizeObserver(entries=>{
    for(const {target:p}of entries){
     const list=p.firstElementChild;
@@ -255,12 +286,22 @@ export function paintShell(config){
     }
     const footer=p.closest(messagingRoot).nextElementSibling;
     const prior=sizes.get(p),height=p.clientHeight,width=p.clientWidth,foot=footer.offsetHeight;
-    sizes.set(p,{list,footer,height,width,foot});
+    const current={list,footer,height,width,foot};
+    sizes.set(p,current);
     if(prior?.list!==list||prior.footer!==footer||prior.width!==width)continue;
     const lost=prior.height-height;
     if(lost>0&&foot>prior.foot&&Math.abs(lost-(foot-prior.foot))<=1&&
-       Math.abs(p.scrollHeight-prior.height-p.scrollTop)<=1){
+       (prior.follow||(prior.editAtEnd??(Math.abs(p.scrollHeight-prior.height-p.scrollTop)<=1)))){
      p.scrollTo({top:p.scrollHeight,behavior:'instant'});
+     // A later native resize observer can put the old offset back. Check
+     // once after observer delivery, unless the user took over the scroll.
+     current.follow=requestAnimationFrame(()=>{
+      if(!dotPorts.has(p)||sizes.get(p)!==current||p.clientHeight!==height)return;
+      current.follow=0;
+      if(p.clientWidth!==width||p.firstElementChild!==list||!p.matches(dotScroll)||
+         p.closest(messagingRoot).nextElementSibling!==footer)return;
+      if(p.scrollHeight-height-p.scrollTop>1)p.scrollTo({top:p.scrollHeight,behavior:'instant'});
+     });
     }
    }
   });
@@ -271,6 +312,7 @@ export function paintShell(config){
   attributes.observe(document.body,{subtree:true,attributeFilter:['data-app-action-timeline-scroll','data-expanded-composer','data-thread-focus-mode','data-role']});
   function refresh(){
    const transcripts=new Set(document.querySelectorAll(messages));
+   if(Boolean(transcripts.size)!==Boolean(dotPorts.size))watchInput(transcripts.size>0);
    for(const p of dotPorts)if(!transcripts.has(p)){dotResize.unobserve(p);sizes.delete(p);}
    for(const p of transcripts)if(!dotPorts.has(p))dotResize.observe(p);
    dotPorts=transcripts;
@@ -298,6 +340,8 @@ export function paintShell(config){
     }))refresh();
    },
    dispose(){
+    watchInput(false);
+    cancelFollow();
     attributes.disconnect();shallow.disconnect();dotResize.disconnect();dotPorts.clear();
     for(const e of ports)e.removeAttribute(layoutMark);
    }

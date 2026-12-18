@@ -176,10 +176,20 @@ try {
     await wheel(10000);
     const last=await check('last');
 
+    // In a live Dot thread a later resize observer restores the old scroll
+    // offset after the composer has already taken space from the transcript.
+    await c.evaluate(`window.restoreDotOffset=new ResizeObserver(()=>{
+      if(window.savedOffset!=null){
+        port.scrollTop=window.savedOffset;
+        window.savedOffset=null;
+      }
+    });restoreDotOffset.observe(port);true`);
+    await frames();
     await click('#editor');
     assert(await c.evaluate('document.activeElement===editor'));
     for (const text of ['Day one','Day two','Day three']) {
       if(text!=='Day one'){
+        await c.evaluate('window.savedOffset=port.scrollTop');
         await c.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r'});
         await c.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
       }
@@ -187,6 +197,8 @@ try {
     }
     assert.equal(await c.evaluate('editor.innerText'),'Day one\nDay two\nDay three');
     const draft=await check('draft');
+    assert.equal(await c.evaluate('window.savedOffset'),null);
+    await c.evaluate('restoreDotOffset.disconnect();delete window.restoreDotOffset;delete window.savedOffset;true');
     assert(draft.editor>last.editor*2.5 && draft.height>last.height);
     assert(Math.abs(draft.last-draft.bottom)<1,'Multiline input displaced the newest message');
     await click('button');

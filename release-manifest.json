@@ -568,8 +568,8 @@
     },
     {
       "path": "src/wallpaper-style.mjs",
-      "utf8Bytes": 34914,
-      "sha256": "1895eefaccdaa642dfdb41398d71c76bbac8adfc2d296ea0880084ff0509f646"
+      "utf8Bytes": 36993,
+      "sha256": "b3d50e9302509eb13a39464125b4f019507b8914cde89c407942cadca874fd1d"
     },
     {
       "path": "src/wallpaper-widgets.mjs",
@@ -698,8 +698,8 @@
     },
     {
       "path": "test/dot-reading-integration.mjs",
-      "utf8Bytes": 12394,
-      "sha256": "7cf407633c931c87e6c0fdba8f9596cc0c5977fd6b4f2804da1ad6cf1212c79f"
+      "utf8Bytes": 13048,
+      "sha256": "c54a7af7f3b7c0260aede86c9c9a5579a121de8f4d11ae777f32e6cb1fea1b4b"
     },
     {
       "path": "test/entry-queue.ps1",
