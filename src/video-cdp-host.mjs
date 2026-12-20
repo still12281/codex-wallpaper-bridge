@@ -1,6 +1,7 @@
 import {getDataRoot,loadSettings} from './runtime-paths.mjs';
 import {createBridgeUpdater} from './bridge-update.mjs';
 import {createRuntimeStatusWriter} from './runtime-status.mjs';
+import {checkHealth} from './health-check.mjs';
 import {inspectStorage} from './storage-inventory.mjs';
 import {readFile,writeFile,stat} from 'node:fs/promises';
 import {writeFileSync} from 'node:fs';
@@ -48,7 +49,7 @@ const clientArg=process.argv.indexOf('--client-pid');
 const clientPid=clientArg<0?null:Number(process.argv[clientArg+1]);
 if(clientArg>=0&&(!expectedBrowser||!Number.isSafeInteger(clientPid)||clientPid<=0))throw Error('Expected verified --client-pid and --browser-id');
 const testArg=process.argv.indexOf('--test-url');const appUrl=testArg>=0?process.argv[testArg+1]:'app://-/index.html';
-const sourceFiles=['video-cdp-host.mjs','wallpaper-style.mjs','automatic-surfaces.mjs','upstream-adapters.mjs','wallpaper-panel.mjs','wallpaper-widgets.mjs','appearance-model.mjs','wallpaper-preferences.mjs','wallpaper-actions.mjs','feature-panel.mjs','panel-window.mjs','library-model.mjs','webwallgl-player.mjs','webwallgl-runtime.mjs','freeze-frame.mjs','media-power.mjs','system-media.mjs'];
+const sourceFiles=['video-cdp-host.mjs','wallpaper-style.mjs','automatic-surfaces.mjs','upstream-adapters.mjs','wallpaper-panel.mjs','wallpaper-widgets.mjs','appearance-model.mjs','wallpaper-preferences.mjs','wallpaper-actions.mjs','feature-panel.mjs','panel-window.mjs','library-model.mjs','webwallgl-player.mjs','webwallgl-runtime.mjs','freeze-frame.mjs','media-power.mjs','system-media.mjs','health-check.mjs'];
 const readBuild=async()=>Object.fromEntries(await Promise.all(sourceFiles.map(async file=>[file,createHash('sha256').update(await readFile(path.join(codeRoot,file))).digest('hex')])));
 let build=null;
 // Observe fatal Node errors without catching them or changing exit behavior.
@@ -332,7 +333,7 @@ mediaPower=createMediaPower({
  }
 });
 const configureMedia=async options=>{const effective=effectiveMediaSettings(wallpaperSettings({...settings,systemMedia:options}));try{await mediaPower.configure(effective);}finally{mediaPower.wake();}};
-async function repairWallpaper(c){
+async function repairWallpaper(c,reloadOnly){
  const target=[...sessions].find(([,session])=>session===c);
  if(!target||await c.evaluate('document.hidden'))throw Error('请在需要恢复的 Codex 窗口里操作');
  try{
@@ -342,6 +343,7 @@ async function repairWallpaper(c){
   await c.evaluate('window.__cwbPendingMedia?.dispose?.();document.getElementById("codex-wallpaper-bridge-pending")?.remove();delete window.__cwbPendingMedia;true').catch(()=>{});
   throw error;
  }
+ if(reloadOnly)return;
  await reportMedia(c);
  try{await mediaPower.restart();}
  catch(error){throw Error('壁纸已重新加载，系统音频连接失败：'+error.message);}
@@ -357,7 +359,10 @@ async function captureStatic(entry){
  if(!data?.startsWith('data:image/png;base64,'))throw Error('静态画面生成失败，当前背景保持不变');const bytes=Buffer.from(data.split(',')[1],'base64');if(bytes.length<64||bytes.length>32*1024*1024)throw Error('静态画面大小异常');
  const file='media/still-'+entry.id+'-'+randomUUID()+'.png';await writeFile(path.join(root,file),bytes,{flag:'wx'});return file;
 }
-const actions=createActions(root,settings,applySelected,applyAppearance,{updater,assertSelectionCurrent,repairWallpaper,scanSurfaces:()=>{if(!automaticSurfaces)throw Error('页面适配服务尚未就绪，请稍后再试');return automaticSurfaces.scan();},configureMedia,captureStatic,updateFrameRate:async fps=>{let applied=false;for(const page of sessions.values())if(page.webPlayer?.entryId===settings.selectedId&&page.installed){await page.webPlayer.setFps(fps);page.activeKey=activeWallpaperKey();applied=true;}return applied;},updateProperties:async values=>{let applied=false;for(const page of sessions.values())if(page.webPlayer?.entryId===settings.selectedId&&page.installed){await page.webPlayer.setProperties(values);page.activeKey=activeWallpaperKey();applied=true;}return applied;},setImportPreparing:value=>{importPreparing=value;},onImportProgress:async(c,progress)=>{if(c?.ws?.readyState===1)await c.evaluate('window.__cwbPanelHost?.__cwbImportProgress?.('+JSON.stringify(progress)+');true');},isSelectedHealthy:async c=>!!c?.installed&&[...sessions.values()].every(page=>page.waitingForVisible||page.activeKey===activeWallpaperKey())&&!c.captureBlocked&&(!c.isRealtime||!!realtime&&!realtime.error&&!realtime.closed)&&await c.evaluate('!!window.__codexWallpaperBridge?.ready&&!window.__codexWallpaperBridge?.error'),nativeProfile:async(c,projectRoot)=>nativeFullProfile(projectRoot),controlMedia:async(command,sourceId)=>{if(!settings.systemMedia.enabled||!mediaPower.backend)throw Error('歌曲信息与播放控制未启用');await mediaPower.backend.control(command,{sourceId});}});
+const actions=createActions(root,settings,applySelected,applyAppearance,{updater,assertSelectionCurrent,repairWallpaper,reconnectAudio:async c=>{
+ if(!effectiveMediaSettings(wallpaperSettings(settings)).audio||c.webPlayer?.entryId!==settings.selectedId||c.mediaActivity?.audio===false)throw Error('当前场景未启用系统频谱。');
+ await reportMedia(c);await mediaPower.restart();
+},scanSurfaces:()=>{if(!automaticSurfaces)throw Error('页面适配服务尚未就绪，请稍后再试');return automaticSurfaces.scan();},configureMedia,captureStatic,updateFrameRate:async fps=>{let applied=false;for(const page of sessions.values())if(page.webPlayer?.entryId===settings.selectedId&&page.installed){await page.webPlayer.setFps(fps);page.activeKey=activeWallpaperKey();applied=true;}return applied;},updateProperties:async values=>{let applied=false;for(const page of sessions.values())if(page.webPlayer?.entryId===settings.selectedId&&page.installed){await page.webPlayer.setProperties(values);page.activeKey=activeWallpaperKey();applied=true;}return applied;},setImportPreparing:value=>{importPreparing=value;},onImportProgress:async(c,progress)=>{if(c?.ws?.readyState===1)await c.evaluate('window.__cwbPanelHost?.__cwbImportProgress?.('+JSON.stringify(progress)+');true');},isSelectedHealthy:async c=>!!c?.installed&&[...sessions.values()].every(page=>page.waitingForVisible||page.activeKey===activeWallpaperKey())&&!c.captureBlocked&&(!c.isRealtime||!!realtime&&!realtime.error&&!realtime.closed)&&await c.evaluate('!!window.__codexWallpaperBridge?.ready&&!window.__codexWallpaperBridge?.error'),nativeProfile:async(c,projectRoot)=>nativeFullProfile(projectRoot),controlMedia:async(command,sourceId)=>{if(!settings.systemMedia.enabled||!mediaPower.backend)throw Error('歌曲信息与播放控制未启用');await mediaPower.backend.control(command,{sourceId});}});
 async function alignTaskbar(binding){if(appUrl!=='app://-/index.html'||process.platform!=='win32')return false;try{await stat(path.join(root,'Align-Taskbar.exe'))}catch{return false;}try{const args=['--apply','--port',String(port)];if(binding)args.push('--main-target',binding.targetId,'--browser-id',status.browserId,'--geometry',JSON.stringify(binding.geometry));const r=await promisify(execFile)(path.join(root,'Align-Taskbar.exe'),args,{windowsHide:true,timeout:8000});status.taskbar={updatedAt:new Date().toISOString(),result:r.stdout.trim()};return true;}catch(e){status.taskbar={error:e.message};return false;}}
 let taskbarRunning=false,pendingMainBinding=null;
 function scheduleTaskbar(binding=null){if(binding)pendingMainBinding=binding;if(taskbarRunning||stopped)return;taskbarRunning=true;const requested=pendingMainBinding;pendingMainBinding=null;void alignTaskbar(requested).then(ok=>{const c=requested&&sessions.get(requested.targetId);if(ok&&requested&&c?.loaderId===requested.loaderId)c.mainBindingPending=false;}).finally(()=>{taskbarRunning=false;if(pendingMainBinding&&!stopped)scheduleTaskbar();});}
@@ -486,7 +491,7 @@ function queuePanelAction(c,req,reply,fail){
  let queuedImport;
  try{queuedImport=actions.beginImport(c,req);}
  catch(error){void fail(error);return;}
- if(req.action==='wallpaper-repair')void reply({accepted:true});
+ if(['wallpaper-repair','audio-reconnect'].includes(req.action))void reply({accepted:true});
  // Reserve before enqueueing so a newer selection can supersede work in flight.
  const ticket=announceSelection(c,req);
  actionQueue=actionQueue.then(async()=>{
@@ -499,6 +504,10 @@ function queuePanelAction(c,req,reply,fail){
   acting=true;activeSelection=ticket??selectionRevision;
   try{
    const result=await actions(c,req);
+   if(['wallpaper-repair','audio-reconnect','surface-rescan','media-relocate'].includes(req.action)&&!result.cancelled){
+    result.verifiedAfter=Date.now();
+    schedulePoll(450);
+   }
    await reply({ok:true,...result});
   }catch(error){
    if(error.code==='CWB_SELECTION_SUPERSEDED')await reply({ok:true,superseded:true});
@@ -512,7 +521,18 @@ function queuePanelAction(c,req,reply,fail){
  });
 }
 
-let storageScan;
+let storageScan,observedAt=0;
+async function inspectHealth(req){
+ const after=Number.isSafeInteger(req.after)&&req.after>0?req.after:0;
+ const deadline=Date.now()+(after?6500:1500);
+ // A status write is not a new renderer sample. Only a completed poll counts.
+ while((acting||busy||observedAt<after)&&Date.now()<deadline)await sleep(60);
+ if(acting||busy||observedAt<after)throw Error('等待新的窗口状态，请稍后复查。');
+ if(req.selectedId!==undefined&&req.selectedId!==settings.selectedId)throw Error('当前壁纸已切换，请重新检查。');
+ return checkHealth(root,wallpaperSettings(settings),status,{
+  version:packageVersion,codeRoot,media:mediaPower?.backend?.state,power:mediaPower?.snapshot(),sessions,after
+ });
+}
 function handleBinding(c,targetId,event){
  let message,req;
  try{
@@ -529,6 +549,11 @@ function handleBinding(c,targetId,event){
   return c.evaluate('window.__cwbReply?.('+Number(req.id)+','+JSON.stringify(response)+');true').catch(()=>{});
  };
  const fail=error=>reply({ok:false,error:error.message,code:error.code});
+ if(req.action==='health-check'){
+  void reply({accepted:true});
+  void inspectHealth(req).then(health=>reply({ok:true,health}),()=>fail(Error('暂时无法确认当前壁纸状态，请稍后重新检查。')));
+  return;
+ }
  if(req.action==='storage-inspect'){
   // Share concurrent reads across windows without occupying the action queue.
   storageScan??=inspectStorage(root,settings).finally(()=>{storageScan=null;});
@@ -650,6 +675,7 @@ async function tick(){
   }
   delete status.syncError;
   await publishTargets(observations);
+  observedAt=Date.now();
  }catch(error){const ready=status.targets.find(targetReady);status.phase=ready?.phase||'waiting-for-cdp';if(ready)status.syncError=error.message;else status.error=error.message;void save()}
  finally{clearInterval(heartbeat);busy=false}
 }

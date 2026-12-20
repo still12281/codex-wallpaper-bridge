@@ -1,9 +1,9 @@
 export function installPanel(config,token){
  const previous=window.__cwbPanelHost||document.getElementById('codex-wallpaper-controls');
- if(previous?.__cwbToken===token&&previous.__cwbPanelVersion===51){previous.__cwbPlace?.();previous.__cwbRenderConfig?.(config);return;}
+ if(previous?.__cwbToken===token&&previous.__cwbPanelVersion===52){previous.__cwbPlace?.();previous.__cwbRenderConfig?.(config);return;}
  previous?.__cwbDispose?.();previous?.remove();
  const host=document.createElement('div');host.id='codex-wallpaper-controls';host.style.cssText='position:static;display:inline-flex;align-items:center;flex:0 0 auto;margin-inline-end:8px;app-region:no-drag;-webkit-app-region:no-drag';
- host.__cwbToken=token;host.__cwbPanelVersion=51;let features=null,scanShortcut=null,scanToastTimer=null,updateTimer=null;
+ host.__cwbToken=token;host.__cwbPanelVersion=52;let features=null,scanShortcut=null,scanToastTimer=null,updateTimer=null;
  window.__cwbPanelHost=host;
  const s=host.attachShadow({mode:'open'});
  const menuButtonStyle=selector=>`
@@ -112,15 +112,15 @@ export function installPanel(config,token){
  const renderMode=document.createElement('label');renderMode.innerHTML='场景导入方式<select id="engine-render-mode"><option value="auto">自动（场景 GPU、网页原版）</option><option value="webwallgl">GPU 直绘（WebGL）</option><option value="chromium-web">网页浏览器（试验）</option><option value="realtime">原版兼容模式</option></select>';picker.querySelector('#engine-import-actions').before(renderMode);
  const kindLabel=document.createElement('label');kindLabel.innerHTML='搜索类型<select id="engine-kind"><option value="engine">Wallpaper Engine 壁纸</option><option value="media">其它图片 / 视频（指定文件夹）</option></select>';picker.querySelector('.cwb-picker-head').after(kindLabel);
  let seq=0,activeImportId=null,importCancelled=false;const pending=new Map();
- const offlineMessage='壁纸宿主无响应。请运行壁纸数据目录中的 Repair.cmd。';
+ const offlineMessage='壁纸宿主无响应。请运行壁纸数据目录中的 Repair.cmd。壁纸按钮恢复后重新检查，确认宿主与窗口正常。';
  const scopedActions=new Set(['preference-scope','appearance','reading','visual','preset-save','preset-export','preset-apply','system-media-config','playback']);
  const send=payload=>new Promise((resolve,reject)=>{
   if(scopedActions.has(payload.action))payload={selectedId:config.selectedId,localPreferences:!!config.localPreferences,...payload};
-  const id=++seq,repair=payload.action==='wallpaper-repair';
+  const id=++seq,checking=payload.action==='health-check',repair=checking||['wallpaper-repair','audio-reconnect'].includes(payload.action);
   if(repair&&typeof window.__codexWallpaperSend!=='function'){reject(Error(offlineMessage));return;}
   const timeout=(duration,text)=>setTimeout(()=>{pending.delete(id);reject(Error(text));},duration);
   const entry={resolve,reject,timer:repair?timeout(5000,offlineMessage):timeout(['import-end','wallpaper-engine'].includes(payload.action)?1200000:180000,'处理超时，请检查背景助手')};
-  if(repair)entry.accept=()=>{clearTimeout(entry.timer);entry.timer=timeout(120000,'恢复尚未完成，请检查当前壁纸。');};
+  if(repair)entry.accept=()=>{clearTimeout(entry.timer);entry.timer=checking?timeout(12000,'检查尚未完成。'):timeout(120000,'恢复尚未完成，请检查当前壁纸。');};
   pending.set(id,entry);
   try{window.__codexWallpaperSend(JSON.stringify({...payload,...(activeImportId?{operationId:activeImportId}:{}),id,token}));}
   catch(error){pending.delete(id);clearTimeout(entry.timer);reject(repair?Error(offlineMessage):error);}
@@ -132,6 +132,105 @@ export function installPanel(config,token){
  };
  const $=id=>s.getElementById(id),dialog=s.querySelector('dialog');
  installStorage();
+ const health=installHealth();
+ function installHealth(){
+  const row=document.createElement('div'),details=document.createElement('section');
+  row.className='cwb-setting-row';
+  row.innerHTML='<span class="cwb-row-meta"><span class="cwb-row-title" id="cwb-health-title">健康检查</span><span class="cwb-row-desc">检查壁纸、音频、素材和启动状态</span></span>'+
+   '<span class="cwb-row-ctrl"><button type="button" class="cwb-soft-btn" id="cwb-health-check" aria-expanded="false" aria-controls="cwb-health-details">检查状态</button></span>';
+  details.id='cwb-health-details';details.hidden=true;details.setAttribute('aria-labelledby','cwb-health-title');
+  details.innerHTML='<p id="cwb-health-summary" role="status"></p><div id="cwb-health-list"></div>'+
+   '<div class="cwb-health-tools"><button type="button" class="cwb-soft-btn" id="cwb-health-refresh">重新检查</button>'+
+   '<button type="button" class="cwb-soft-btn" id="cwb-health-more" aria-expanded="false" aria-controls="cwb-health-list">查看详情</button>'+
+   '<button type="button" class="cwb-soft-btn" id="cwb-health-copy">复制摘要</button></div>';
+  management.prepend(row,details);
+  const toggle=$('cwb-health-check'),summary=$('cwb-health-summary'),list=$('cwb-health-list'),refresh=$('cwb-health-refresh'),more=$('cwb-health-more'),copy=$('cwb-health-copy');
+  const states={ok:'正常',info:'提示',warning:'注意',error:'异常'};
+  const commands={reload:'重载当前壁纸',audio:'重连音频',locate:'重新定位',scan:'重新扫描',repair:'一键恢复'};
+  const problem=item=>item.state==='warning'||item.state==='error';
+  let generation=0,report=null,expanded=false,selection;
+  function display(){
+   more.hidden=copy.hidden=!report;
+   more.textContent=expanded?'只看问题':'查看详情';
+   more.setAttribute('aria-expanded',String(expanded));
+   list.replaceChildren();
+   for(const item of report?.items||[]){
+    if(!expanded&&!problem(item))continue;
+    const line=document.createElement('div'),label=document.createElement('strong'),text=document.createElement('span');
+    line.className='cwb-health-item';line.dataset.state=item.state;
+    label.textContent=item.label+' · '+states[item.state];
+    text.textContent=item.detail;line.append(label,text);
+    if(problem(item)&&commands[item.action]){
+     const btn=document.createElement('button');
+     btn.type='button';btn.className='cwb-soft-btn';btn.id='cwb-health-'+item.id;
+     btn.textContent=commands[item.action];btn.onclick=()=>recover(item);
+     line.append(btn);
+    }
+    list.append(line);
+   }
+  }
+  function collapse(){
+   generation++;details.hidden=true;report=null;expanded=false;display();
+   toggle.setAttribute('aria-expanded','false');toggle.textContent='检查状态';
+  }
+  function start(text){
+   summary.textContent=text;report=null;display();refresh.disabled=true;
+   return ++generation;
+  }
+  async function check(result,item){
+   const visible=!details.hidden;
+   const current=visible?start(result?'正在复查…':'正在检查…'):generation;
+   const id=result?result.selection:config.selectedId;
+   let next,conclusion;
+   try{
+    next=(await send({action:'health-check',selectedId:id,after:result?.verifiedAfter})).health;
+    if(!next?.items||id!==config.selectedId)throw Error();
+    conclusion=next.summary;
+    if(result){
+     const relevant=next.items.filter(i=>item?i.id===item.id:['host','windows','playback','audio'].includes(i.id));
+     const confirmed=item?relevant.length===1&&relevant[0].state==='ok':
+      ['host','windows'].every(key=>relevant.some(i=>i.id===key&&i.state==='ok'))&&!relevant.some(problem);
+     conclusion=(confirmed?(item?item.label+'已恢复':'壁纸窗口已就绪'):'尚未确认恢复')+'。'+next.summary;
+    }
+   }catch(error){
+    next=null;conclusion=error.message===offlineMessage?offlineMessage:'暂时无法确认状态，请稍后重新检查。';
+   }
+   if(visible&&current===generation&&!disposed){
+    report=next;selection=id;summary.textContent=conclusion;refresh.disabled=false;display();
+   }
+   return conclusion;
+  }
+  async function recover(item){
+   if(processing||livePending||!report)return;
+   if(selection!==config.selectedId){await check();return;}
+   const selectedId=selection,focus=s.activeElement;
+   const current=start('正在'+commands[item.action]+'…');
+   const action={reload:'wallpaper-repair',repair:'wallpaper-repair',scan:'surface-rescan',audio:'audio-reconnect'}[item.action];
+   const result=item.action==='locate'?await features.locateEntry(selectedId):
+    await busy(()=>send({action,selectedId,reloadOnly:item.action==='reload'}),'无法完成恢复');
+   if(current!==generation||disposed)return;
+   if(!result||result.cancelled||result.superseded){
+    summary.textContent=result?.cancelled?'已取消，原记录未变。':'操作未完成，请重新检查。';refresh.disabled=false;
+   }else await check({...result,selection:selectedId},item);
+   if(focus&&!details.hidden&&!s.activeElement)refresh.focus({preventScroll:true});
+  }
+  toggle.onclick=()=>{
+   if(!details.hidden){collapse();return;}
+   details.hidden=false;toggle.textContent='收起';toggle.setAttribute('aria-expanded','true');void check();
+  };
+  refresh.onclick=()=>check();
+  more.onclick=()=>{expanded=!expanded;display();};
+  copy.onclick=async()=>{
+   if(!report)return;
+   const current=generation;
+   const text=[report.summary,...report.items.map(i=>i.label+' · '+states[i.state]+'　'+i.detail)].join('\n');
+   try{await navigator.clipboard.writeText(text);if(current===generation)summary.textContent='已复制匿名摘要。'+report.summary;}
+   catch{if(current===generation)summary.textContent='无法写入剪贴板，请查看详情。';}
+  };
+  dialog.addEventListener('close',collapse);
+  collapse();
+  return {check};
+ }
  function installStorage(){
   const row=document.createElement('div');
   row.className='cwb-setting-row';
@@ -268,7 +367,13 @@ export function installPanel(config,token){
   if(processing||livePending)return;
   repairLabel.textContent='正在恢复…';
   try{
-   const result=await busy(()=>{message('正在恢复壁纸和音频…');return send({action:'wallpaper-repair'});},'壁纸恢复失败');
+   const result=await busy(async()=>{
+    const selection=config.selectedId;
+    message('正在恢复壁纸和音频…');
+    const r=await send({action:'wallpaper-repair',selectedId:selection});
+    if(r.verifiedAfter)r.message=await health.check({...r,selection});
+    return r;
+   },'壁纸恢复失败');
    if(result)notifyStatus(result.message);
   }finally{repairLabel.textContent='一键恢复';}
  };

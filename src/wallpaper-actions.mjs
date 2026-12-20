@@ -237,11 +237,17 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
     if(rateChanged)await services.configureMedia?.(currentMedia());
    });
   }
+  if(['wallpaper-repair','audio-reconnect','surface-rescan'].includes(req.action)&&req.selectedId!==undefined&&req.selectedId!==settings.selectedId)throw Error('当前壁纸已切换，请重新检查。');
+  if(req.action==='audio-reconnect'){
+   if(!services.reconnectAudio||settings.enabled===false||!currentMedia().audio)throw Error('当前未启用系统频谱。');
+   await services.reconnectAudio(c);
+   return {message:'已请求重新连接音频，等待复查。'};
+  }
   if(req.action==='wallpaper-repair'){
    if(!settings.library.some(e=>e.id===settings.selectedId)||settings.enabled===false)throw Error('请先选择并启用一张壁纸');
    if(!services.repairWallpaper)throw Error('当前窗口的壁纸恢复功能不可用');
-   await services.repairWallpaper(c);
-   return {message:'已重新加载当前壁纸，并按现有设置重新连接系统音频。'};
+   await services.repairWallpaper(c,req.reloadOnly===true);
+   return {message:'已请求重新加载壁纸，等待复查。'};
   }
   if(req.action==='surface-rescan'){
    if(!settings.library.some(e=>e.id===settings.selectedId)||settings.enabled===false)throw Error('请先选择并启用一张壁纸，再扫描界面');

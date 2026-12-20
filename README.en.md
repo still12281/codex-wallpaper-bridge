@@ -195,6 +195,12 @@ Failed GPU scene loads keep the active background intact. See [WebGL](docs/WEBWA
 - **Automatic Client-Update Reconnect**: When enabled, the [automatic update recovery task](docs/AFTER-UPDATE-RECONNECT.zh-CN.md) runs once per newly installed Codex Store version—reusing a healthy connection, reattaching a missing host, or requesting a graceful exit of the update-spawned client before reopening via the unified entry (without force-killing if refused or timed out).
 - **Startup Colors & Tray Restore**: Startup colors apply as soon as the local CDP connection attaches (the earlier native splash frame is drawn by Codex). When Codex stays in the system tray, clicking the taskbar entry restores the existing main window, input focus, active chat, and wallpaper.
 
+### Check wallpaper health on demand
+
+Open **Adaptation & Management → Health check → Check status**. The panel lists issues first. Expand the details to inspect window rendering, frame rates, audio, file references and the startup version. Return to the foreground or play music if a sample is pending. A check never switches wallpapers, installs an update or starts the client.
+
+Use the suggested action to reload the current window's wallpaper, reconnect audio, rescan surfaces or locate an original file. The panel checks the affected item again. If recovery is still unconfirmed, check again later. The copy button includes diagnostic results, counts and versions without private paths, window identifiers or chat content. If the host is offline, follow the steps below and then check the host and window results again.
+
 ### Manual Recovery When Wallpaper Disappears
 
 1. **Reload or reattach to the running window**: Click **一键恢复** (*Quick Recover*) in the wallpaper panel's title bar to reload wallpaper and audio. If the host is offline, double-click `Repair.cmd` in your wallpaper data directory (default `%LOCALAPPDATA%\CodexWallpaperBridge\Repair.cmd`).

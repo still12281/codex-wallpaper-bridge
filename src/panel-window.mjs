@@ -129,8 +129,15 @@ export function installPanelWindow(host,shadow,dialog){
  .cwb-row-desc{font-size:11.5px;color:var(--cwb-muted);margin-top:2px;line-height:1.4}
  .cwb-row-ctrl{flex:0 1 auto;min-width:0;max-width:62%;display:inline-flex;align-items:center;justify-content:flex-end;gap:8px}
  .cwb-row-ctrl>button{flex-shrink:0}
- #cwb-storage-details{padding:10px 14px;background:var(--cwb-canvas);color:var(--cwb-ink);font-size:12px;line-height:1.5;border-top:1px solid var(--cwb-hairline)}
- #cwb-storage-details+.cwb-setting-row{border-top:1px solid var(--cwb-hairline)}
+ #cwb-health-details,#cwb-storage-details{padding:10px 14px;background:var(--cwb-canvas);color:var(--cwb-ink);font-size:12px;line-height:1.5;border-top:1px solid var(--cwb-hairline)}
+ #cwb-health-summary{margin:0;font-weight:500;overflow-wrap:anywhere}
+ .cwb-health-tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+ .cwb-health-item{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--cwb-hairline)}
+ .cwb-health-item strong{font-weight:500}
+ .cwb-health-item span{grid-column:1;color:var(--cwb-muted);overflow-wrap:anywhere}
+ .cwb-health-item button{grid-column:2;grid-row:1/3}
+ .cwb-health-item:is([data-state=warning],[data-state=error]) strong::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#cc852e;margin:0 6px 2px 0}
+ #cwb-health-details+.cwb-setting-row,#cwb-storage-details+.cwb-setting-row{border-top:1px solid var(--cwb-hairline)}
  #cwb-storage-details p{margin:0;font-weight:500}
  #cwb-storage-details table{width:100%;border-collapse:collapse;font:inherit;font-variant-numeric:tabular-nums;margin:6px 0}
  #cwb-storage-details :is(th,td){padding:3px 0;text-align:right;font-weight:400}

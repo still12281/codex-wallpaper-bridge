@@ -49,13 +49,13 @@
     },
     {
       "path": "README.en.md",
-      "utf8Bytes": 23548,
-      "sha256": "479ca31345ba9cdd039ec3732a8fee3159b030cdd62dcf072cefdf14e969722b"
+      "utf8Bytes": 24378,
+      "sha256": "44f201f3cbe4eeb6cb58de68ce2aa997b0fb18e0f26065eba1372da113f74489"
     },
     {
       "path": "README.md",
-      "utf8Bytes": 21181,
-      "sha256": "204c74e9e9af034258f69ecf67de91d7da51119f16c873163feed737224da38e"
+      "utf8Bytes": 21973,
+      "sha256": "95ab50fefd5c3fe98cfb1ed57705f9af9ce8e5df3d03cf8ba4b5f823f4588ac6"
     },
     {
       "path": "README.zh-CN.md",
@@ -413,13 +413,18 @@
     },
     {
       "path": "src/feature-panel.mjs",
-      "utf8Bytes": 84232,
-      "sha256": "e6050d17e46933b1d4f9a65a20823bdd7ed91b7576ba7f22c3216ab0886b0b33"
+      "utf8Bytes": 84339,
+      "sha256": "4cf94646eccfff6b752838312b854a0cee3b1713dca1204cc0539ae3c2f67fc1"
     },
     {
       "path": "src/freeze-frame.mjs",
       "utf8Bytes": 1498,
       "sha256": "9325c2d7a3d09adea71d00b2056736c43cb7968a70edb3d7c42a7f64ba0f6633"
+    },
+    {
+      "path": "src/health-check.mjs",
+      "utf8Bytes": 16298,
+      "sha256": "a1b3d0ae067db90a81e96606e97b60913246b56d43421444a9dccc5b25baa2ed"
     },
     {
       "path": "src/import-jobs.mjs",
@@ -468,8 +473,8 @@
     },
     {
       "path": "src/panel-window.mjs",
-      "utf8Bytes": 48852,
-      "sha256": "63ad5b6e02d10eff28434b379b56d91aaf6d66f2a57d813827eb3633ccad91a9"
+      "utf8Bytes": 49581,
+      "sha256": "f5ef7f4cc79c5bca4fe3197077b54bb2cc10969ff05dcdf59a2650b8bbc147d3"
     },
     {
       "path": "src/playback-metrics.mjs",
@@ -538,13 +543,13 @@
     },
     {
       "path": "src/video-cdp-host.mjs",
-      "utf8Bytes": 65176,
-      "sha256": "10ae5dc158d8c27c1af9a8c1d780390d169f527916be4817f589889b06488887"
+      "utf8Bytes": 66739,
+      "sha256": "3aaf36892132c6b08443272548e2b00572e2e573b8368b6f043cc55d685c737b"
     },
     {
       "path": "src/wallpaper-actions.mjs",
-      "utf8Bytes": 63591,
-      "sha256": "d99989322f53e5fae742277b7b0f3c3f21be29303dff4b8a33f174efa3759f32"
+      "utf8Bytes": 64065,
+      "sha256": "a1d1f05d335be53e9f788018956c30a9b6414aaf4b28e6c432592bbb534d93d6"
     },
     {
       "path": "src/wallpaper-engine-source.mjs",
@@ -553,8 +558,8 @@
     },
     {
       "path": "src/wallpaper-panel.mjs",
-      "utf8Bytes": 60076,
-      "sha256": "b7d8b38caa4d2d2afbe0973e7eb1217e22be02241dcd0304658450006a42274e"
+      "utf8Bytes": 66271,
+      "sha256": "b5434f9342500a2740b1a9d89ba26d04ec29b6d8e13606f4f86e04e739b5462e"
     },
     {
       "path": "src/wallpaper-pointer.mjs",
@@ -742,6 +747,11 @@
       "sha256": "b28f34bf697ee7fc92241059f5155c48afcdb87b74b858858c7eac2ca298a936"
     },
     {
+      "path": "test/health-check.test.mjs",
+      "utf8Bytes": 10921,
+      "sha256": "53cbb001a86906d2ded4f777f8af6cdd582470e2676482178df1292752794eea"
+    },
+    {
       "path": "test/host-handoff.ps1",
       "utf8Bytes": 8178,
       "sha256": "923b5021461ba3ac1477ef4556d8253287ccca034fe47d3399bc9af4ab122705"
@@ -863,8 +873,8 @@
     },
     {
       "path": "test/preferences-panel-integration.mjs",
-      "utf8Bytes": 8413,
-      "sha256": "b008eca45dba777c66b86753481e31cda1da28e6ec47de34578a99d26f5817b5"
+      "utf8Bytes": 12408,
+      "sha256": "3643547101515fffe037ebdeafea320ee006c510aa6d8b2892f30db1e4a8aa4d"
     },
     {
       "path": "test/preflight.test.mjs",

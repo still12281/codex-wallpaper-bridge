@@ -35,7 +35,7 @@ async function until(fn){
 }
 const ui=source=>c.evaluate('(()=>{const h=window.__cwbPanelHost,s=h?.shadowRoot,$=id=>s?.getElementById(id),body=s?.querySelector(".cwb-window-body");'+source+'})()');
 async function click(id){
- const pos=await ui('const el=$('+JSON.stringify(id)+');el.scrollIntoView({block:"center"});const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}');
+ const pos=await until(()=>ui('const el=$('+JSON.stringify(id)+');if(!el||el.disabled||!el.offsetWidth)return false;el.scrollIntoView({block:"center"});const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return el.contains(s.elementFromPoint(x,y))&&{x,y}'));
  for(const type of ['mousePressed','mouseReleased'])await c.call('Input.dispatchMouseEvent',{type,...pos,button:'left',clickCount:1});
 }
 try{
@@ -53,6 +53,7 @@ try{
   settings.library.push({id,name:'Sample '+id,file:'media/'+id+'.png',mime:'image/png',limits:{maxBytes:33554432}});
  }
  await writeFile(settingsFile,JSON.stringify(settings));
+ await writeFile(path.join(data,'launch-script.txt'),path.resolve(import.meta.dirname,'../windows/Start-CodexWallpaper.ps1'));
  host=spawn(process.execPath,[path.resolve(import.meta.dirname,'../src/video-cdp-host.mjs'),'--cdp-port',String(port),'--test-url',url],
   {env:{...process.env,CODEX_WALLPAPER_DATA_DIR:data},windowsHide:true,stdio:['ignore','ignore','pipe']});
  host.stderr.on('data',chunk=>errors=(errors+chunk).slice(-3000));
@@ -117,14 +118,58 @@ try{
  assert.equal(await ui('return $("shade").value'),'40');
  assert(await local());
  assert(await ui('return $("cwb-reading-off").getAttribute("aria-pressed")==="true"'));
+ await ui('$("cwb-choice-dialog").addEventListener("close",()=>window.choiceClosed=true,{once:true});return true');
  await click('cwb-scope-global');await click('cwb-choice-cancel');
  assert(await local());
+ await until(()=>ui('return window.choiceClosed'));
  await click('cwb-scope-global');await click('cwb-choice-confirm');
  await until(async()=>!await local());await idle();
  assert.equal(await ui('return $("shade").value'),'40');
  assert(!(await saved()).wallpaperPreferences?.a);
+ // Diagnostics run only on request. Use the real host and leave the selected image alone.
+ const beforeHealth=await saved();
+ await ui('window.fixtureScene=window.__codexWallpaperBridge;return true');
+ await click('cwb-tab-advanced');
+ const checked=()=>until(()=>ui('return !$("cwb-health-refresh").disabled&&!$("cwb-health-details").hidden'));
+ await click('cwb-health-check');await checked();
+ assert.equal(await ui('return $("cwb-health-list").children.length'),0,await ui('return $("cwb-health-list").innerText'));
+ assert.equal(await ui('return $("cwb-health-more").getAttribute("aria-expanded")'),'false');
+ await click('cwb-health-more');
+ assert(await ui('return $("cwb-health-list").innerText.includes("场景与窗口 · 正常")'));
+ await ui('Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{window.summaryCopy=text}}});return true');
+ await click('cwb-health-copy');
+ const copy=await until(()=>ui('return window.summaryCopy'));
+ assert.match(copy,/壁纸宿主 · 正常/);
+ assert.doesNotMatch(copy,/Sample |[A-Za-z]:\\|[ab]\.png|file:|[0-9a-f]{8}-/i);
+ assert.deepEqual(await saved(),beforeHealth);
+ assert(await ui('return window.fixtureScene===window.__codexWallpaperBridge'));
+ await click('cwb-health-check');
+ await ui('window.normalSend=window.__codexWallpaperSend;window.__codexWallpaperSend=undefined;return true');
+ await click('cwb-health-check');await checked();
+ const summary=()=>ui('return $("cwb-health-summary").textContent');
+ assert.match(await summary(),/Repair\.cmd.*重新检查/);
+ await ui('window.__codexWallpaperSend=window.normalSend;return true');
+ await click('cwb-health-refresh');await checked();
+ assert.match(await summary(),/未发现/);
+ // Force one stale result. Recheck through the real host after reloading the original scene.
+ await ui('window.__codexWallpaperSend=raw=>{const q=JSON.parse(raw);if(q.action!=="health-check")return window.normalSend(raw);window.__codexWallpaperSend=window.normalSend;window.__cwbReply(q.id,{ok:true,health:{summary:"1 项需要处理",items:[{id:"windows",label:"场景与窗口",state:"error",detail:"等待重载",action:"reload"}]}})};return true');
+ await click('cwb-health-refresh');await checked();
+ await click('cwb-health-windows');await checked();
+ assert.match(await summary(),/场景与窗口已恢复/);
+ assert.deepEqual(await saved(),beforeHealth);
+ await c.call('Emulation.setDeviceMetricsOverride',{width:360,height:500,deviceScaleFactor:1,mobile:false});
+ await ui('window.audioRequests=[];window.__codexWallpaperSend=raw=>{const q=JSON.parse(raw);const ack=r=>window.__cwbReply(q.id,{ok:true,...r});if(q.action==="audio-reconnect"){window.audioRequests.push(q.selectedId);return ack({verifiedAfter:Date.now(),message:"等待复查"})}if(q.action!=="health-check")return window.normalSend(raw);ack({health:{summary:"音频",items:[{id:"audio",label:"音频响应",state:q.after?"info":"warning",detail:"等待确认",action:q.after?undefined:"audio"}]}})};return true');
+ await click('cwb-health-refresh');await checked();
+ await click('cwb-health-audio');await checked();
+ assert.deepEqual(await ui('return window.audioRequests'),[beforeHealth.selectedId]);
+ assert.match(await summary(),/尚未确认恢复/);
+ await click('cwb-health-more');
+ assert(await ui('return body.scrollWidth<=body.clientWidth+1&&$("cwb-health-list").innerText.includes("等待确认")'));
+ await ui('window.__codexWallpaperSend=window.normalSend;return true');
+ await click('cwb-health-check');
+ assert(await ui('return $("cwb-health-details").hidden'));
  assert.equal(errors,'');
- console.log(JSON.stringify({kind:'isolated-preferences-panel',reading:true,scopes:true}));
+ console.log(JSON.stringify({kind:'isolated-preferences-panel',reading:true,scopes:true,health:true}));
 }finally{
  if(c){await c.call('Browser.close').catch(()=>{});c.close();}
  if(host?.exitCode===null)host.kill();

@@ -37,8 +37,8 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
    label.textContent=result.missing?'原文件不可用 · 已移动或删除':'原文件不可用 · 播放副本可用';
   }else if(!result.preview)label.textContent+=result.missing?' · 播放文件不可用':' · 无可用缩略图';
  };
- locate.onclick=async()=>{
-  const entry=config.library.find(e=>e.id===savedId),expectedSelection=config.selectedId;
+ const locateEntry=async(id,fromLibrary=false)=>{
+  const entry=config.library.find(e=>e.id===id),expectedSelection=config.selectedId;
   if(!entry)return;
   const result=await busy(async()=>{
    if(!entry.contentHash){
@@ -50,12 +50,14 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
    if(!picked.projectToken)throw Error('请只选择一个原文件。');
    return send({action:'media-relocate',selectedId:entry.id,projectToken:picked.projectToken,apply:false,expectedSelection});
   },'重新定位失败',true);
-  if(!s.querySelector('dialog:modal:not([aria-labelledby="title"])')){
+  if(fromLibrary&&!s.querySelector('dialog:modal:not([aria-labelledby="title"])')){
    const focus=result?.cancelled?locate:$('library-apply');
    if(!focus.hidden)focus.focus({preventScroll:true});
    else restoreLocateFocus=!!result?.cancelled;
   }
+  return result;
  };
+ locate.onclick=()=>locateEntry(savedId,true);
  const cacheKeyFor=entry=>JSON.stringify([entry.id,entry.file,entry.sourcePath,entry.contentHash,entry.projectRoot,entry.sourceKey,entry.mode,entry.engine,entry.limits]);
  const externalPreview=entry=>entry.sourcePath||entry.projectRoot||/^(?:[a-z]:[\\/]|[\\/])/i.test(entry.file);
  const forgetSaved=key=>{savedBytes-=savedCache.get(key)?.preview?.length||0;savedCache.delete(key);};
@@ -636,7 +638,7 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
   renderMedia(latestMedia);
  };
  return {
-  selectSaved,inspect,syncImportButtons,importChecked,checkedCount:()=>checked.size,
+  locateEntry,selectSaved,inspect,syncImportButtons,importChecked,checkedCount:()=>checked.size,
   engine(items){
    if(items!==engineItems){checked.clear();failedIds.clear();}
    engineItems=items;page=hiddenPage=0;renderLibrary();
