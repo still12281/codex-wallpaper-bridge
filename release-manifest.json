@@ -49,13 +49,13 @@
     },
     {
       "path": "README.en.md",
-      "utf8Bytes": 24378,
-      "sha256": "44f201f3cbe4eeb6cb58de68ce2aa997b0fb18e0f26065eba1372da113f74489"
+      "utf8Bytes": 25039,
+      "sha256": "34758b7c3f0bb09847a8de48d623c5511024c02a7d49e26ca91dea84d75f13db"
     },
     {
       "path": "README.md",
-      "utf8Bytes": 21973,
-      "sha256": "95ab50fefd5c3fe98cfb1ed57705f9af9ce8e5df3d03cf8ba4b5f823f4588ac6"
+      "utf8Bytes": 22622,
+      "sha256": "b9a40a7a022531c8df0cf4e8411261b3e5e63445d33d2312fefcf18c4ef52b2d"
     },
     {
       "path": "README.zh-CN.md",
@@ -363,8 +363,8 @@
     },
     {
       "path": "src/appearance-model.mjs",
-      "utf8Bytes": 6307,
-      "sha256": "f0852d02c774b7161059b79ea8519c88338ae968b3d65300b4bec1368e30bd77"
+      "utf8Bytes": 7216,
+      "sha256": "052b071597e747eaf7d4a69bdad1e4540e3ddb1cd56002e6c182bd593c91a68c"
     },
     {
       "path": "src/automatic-surfaces.mjs",
@@ -418,8 +418,8 @@
     },
     {
       "path": "src/feature-panel.mjs",
-      "utf8Bytes": 84339,
-      "sha256": "4cf94646eccfff6b752838312b854a0cee3b1713dca1204cc0539ae3c2f67fc1"
+      "utf8Bytes": 94955,
+      "sha256": "2dbe4d8b18b9e156e6599f5e7a115e5009276837d700887d9389365565533cd9"
     },
     {
       "path": "src/freeze-frame.mjs",
@@ -435,6 +435,11 @@
       "path": "src/import-jobs.mjs",
       "utf8Bytes": 2289,
       "sha256": "c36f3ccf68b72af751e9f055409ddff5466fca802b0f97508cb3f12f4921b174"
+    },
+    {
+      "path": "src/library-collections.mjs",
+      "utf8Bytes": 3690,
+      "sha256": "ff16b90d6035455c64389c59e085270fddab5befeb08e89a05e1bb33618c51a3"
     },
     {
       "path": "src/library-model.mjs",
@@ -478,8 +483,8 @@
     },
     {
       "path": "src/panel-window.mjs",
-      "utf8Bytes": 49581,
-      "sha256": "f5ef7f4cc79c5bca4fe3197077b54bb2cc10969ff05dcdf59a2650b8bbc147d3"
+      "utf8Bytes": 50494,
+      "sha256": "f56ea10433fa07f560fd07c04bf14da87c75fcda84c95d1bd17a7dc41ee25b58"
     },
     {
       "path": "src/playback-metrics.mjs",
@@ -503,8 +508,8 @@
     },
     {
       "path": "src/runtime-paths.mjs",
-      "utf8Bytes": 3029,
-      "sha256": "ed515995818f4d65cc4ca5f737ac2b3fa1f6b4dda49bacfeef3fb4a5579e6bc8"
+      "utf8Bytes": 3089,
+      "sha256": "f4960d88a0439f701c5f8527bb30431f100ae57e17d0b4ff73e642d3dbe3a14f"
     },
     {
       "path": "src/runtime-status.mjs",
@@ -548,13 +553,13 @@
     },
     {
       "path": "src/video-cdp-host.mjs",
-      "utf8Bytes": 67494,
-      "sha256": "fd7ea6a485aa9ef6c9292a701452e0987b7ac09ce187fdbcc0fe98fc8aaddb58"
+      "utf8Bytes": 67706,
+      "sha256": "79035574e5c653aa0117044171af74e33b7eda4c8c5f5d0c3e5ccead965e885f"
     },
     {
       "path": "src/wallpaper-actions.mjs",
-      "utf8Bytes": 64418,
-      "sha256": "d53336052a63804cb227d6016c4a96e7d53b80e9326e36bb7af9c596163534ae"
+      "utf8Bytes": 66368,
+      "sha256": "5f50d34448ab72a2d180669633ec0950716e63269a51667ebf7edabda6b9a402"
     },
     {
       "path": "src/wallpaper-engine-source.mjs",
@@ -564,7 +569,7 @@
     {
       "path": "src/wallpaper-panel.mjs",
       "utf8Bytes": 67081,
-      "sha256": "e4f3c4999e0e600fa84ddd5765b6553a32f8fda9b087cf33057846c5af33c732"
+      "sha256": "13fff61feedf9cad638b9d1b6f71ab78f25fc368db187d32a80a2c1666562e97"
     },
     {
       "path": "src/wallpaper-pointer.mjs",
@@ -690,6 +695,11 @@
       "path": "test/code-reading-integration.mjs",
       "utf8Bytes": 9286,
       "sha256": "71ed26a75838db5f8985852b82f68649d57f92b54d1115740aba2d3f1f3b865c"
+    },
+    {
+      "path": "test/collections-panel-integration.mjs",
+      "utf8Bytes": 10924,
+      "sha256": "856b6b93abe732916e50999b035f75bf2f998f47c51aac03b2bdd66bfe9685bd"
     },
     {
       "path": "test/core.test.mjs",
@@ -827,6 +837,11 @@
       "sha256": "17782c6766420f612a6533229b4248a2f9c15ba8bc55dfabce3d0cf3ebd957d8"
     },
     {
+      "path": "test/library-collections.test.mjs",
+      "utf8Bytes": 8939,
+      "sha256": "c180815adffb4d2e55878a75e8ddc087ca5a12cb75c592ea52e21c0f037f2602"
+    },
+    {
       "path": "test/library-model.test.mjs",
       "utf8Bytes": 7820,
       "sha256": "94813a64ec3b1068c54ec011259c0df72bb7601bf0241d87bf11ce6840ead1ee"
@@ -863,8 +878,8 @@
     },
     {
       "path": "test/panel-controls-integration.mjs",
-      "utf8Bytes": 60070,
-      "sha256": "810cf47de67c4d49e2233aaba4401be1e538b06a24131988bca909e8b160d7cb"
+      "utf8Bytes": 61161,
+      "sha256": "3d53b9700b149b418d45b10dfbb97c98f844f6b4a5abff691c767f3c0beba3b4"
     },
     {
       "path": "test/panel-entry-integration.mjs",
@@ -948,8 +963,8 @@
     },
     {
       "path": "test/run-regression.mjs",
-      "utf8Bytes": 4162,
-      "sha256": "8f496706a88f71214612b69f6885c0900ee6bbcf120321c47410c0ade447530c"
+      "utf8Bytes": 4182,
+      "sha256": "6ac0a144f821aa09ce8156206afcb4fdf73131d206eab14ec3cf2dc4e0738139"
     },
     {
       "path": "test/runtime-status-integration.mjs",

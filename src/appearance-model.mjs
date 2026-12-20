@@ -45,13 +45,34 @@ export function parsePreset(input){
  const p=value.appearance;if(!p||!Number.isFinite(p.darkOverlay)||p.darkOverlay<.25||p.darkOverlay>.85||!Number.isFinite(p.lightOverlay)||p.lightOverlay<.25||p.lightOverlay>.85||typeof p.pauseOnBlur!=='boolean')throw Error('预设中的遮罩或播放设置无效');
  return {name:value.name.trim(),appearance:appearanceSnapshot(p)};
 }
+// Also injected into the panel. Only the manual source treats [] as all.
+// A group filters membership while saved renderer choices still take priority.
+export function rotationSource(settings,groupId=settings.rotation?.groupId,groups=libraryGroups(settings.library,settings.selectedId)){
+ const summary={candidates:[],playable:0,hidden:0,missing:0,pending:0,deleted:false};
+ const hidden=new Set(settings.hiddenWallpaperIds||[]),ids=new Set(settings.rotation?.ids||[]);
+ const group=groupId!=null&&settings.collections?.groups?.find(item=>item.id===groupId);
+ if(groupId!=null&&!group)return {...summary,deleted:true};
+ const remaining=group?new Set(group.ids):ids.size?new Set(ids):null;
+ for(const logical of groups){
+  if(remaining){
+   let included=false;
+   for(const entry of logical.entries)if(remaining.delete(entry.id))included=true;
+   if(!included)continue;
+  }
+  if(logical.entries.some(e=>[e.workshopId,e.sourceKey,e.id].some(key=>hidden.has(key)))){summary.hidden++;continue;}
+  const complete=logical.entries.filter(e=>['webwallgl','realtime'].includes(e.mode)?e.projectRoot:e.file);
+  if(!complete.length){summary.missing++;continue;}
+  const valid=complete.filter(e=>e.needsRunConfirmation!==true);
+  if(!valid.length){summary.pending++;continue;}
+  const entry=valid.find(e=>ids.has(e.id))||valid.find(e=>e.id===logical.id)||valid[0];
+  summary.candidates.push({...logical,entry,id:entry.id});
+ }
+ summary.playable=summary.candidates.length;
+ summary.missing+=remaining?.size||0;
+ return summary;
+}
 export function rotationCandidates(settings){
- const rotation=settings.rotation||{},hidden=new Set(settings.hiddenWallpaperIds||[]),ids=new Set(rotation.ids||[]);
- return libraryGroups(settings.library,settings.selectedId).filter(group=>!group.entries.some(e=>[e.workshopId,e.sourceKey,e.id].some(key=>hidden.has(key)))).map(group=>{
-  const valid=group.entries.filter(e=>['webwallgl','realtime'].includes(e.mode)?(!!e.projectRoot&&e.needsRunConfirmation!==true):!!e.file);
-  const explicit=valid.find(e=>ids.has(e.id)),entry=explicit||valid.find(e=>e.id===group.id)||valid[0];
-  return {...group,entry,id:entry?.id};
- }).filter(group=>group.entry&&(!ids.size||group.entries.some(e=>ids.has(e.id))));
+ return rotationSource(settings).candidates;
 }
 export function nextRotation(settings,random=Math.random,tried=new Set()){
  const candidates=rotationCandidates(settings);if(candidates.length<2)return null;

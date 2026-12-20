@@ -158,7 +158,36 @@ try{
   await ui('s.getElementById("cwb-tab-wallpapers").click();return true');
   for(const tabId of ['wallpapers','appearance','playback','effects','advanced']){
    await ui(`s.getElementById('cwb-tab-${tabId}').click();return true`);
-   for(const fraction of [0,.5,1]){await ui('const b=s.querySelector(".cwb-window-body");b.scrollTop=b.scrollHeight*'+fraction+';return true');const overlap=await ui('const body=s.querySelector(".cwb-window-body"),clip=body.getBoundingClientRect(),controls=[...body.querySelectorAll("button,select")].filter(e=>!e.closest("[hidden]")&&!e.closest("details:not([open])")&&e.checkVisibility({visibilityProperty:true,contentVisibilityAuto:true})).map(e=>({id:e.id,r:e.getBoundingClientRect()})).filter(e=>e.r.width>1&&e.r.height>1&&e.r.bottom>clip.top+2&&e.r.top<clip.bottom-2);const bad=[];for(let i=0;i<controls.length;i++)for(let j=i+1;j<controls.length;j++){const a=controls[i],b=controls[j];if(Math.min(a.r.right,b.r.right)-Math.max(a.r.left,b.r.left)>1&&Math.min(a.r.bottom,b.r.bottom)-Math.max(a.r.top,b.r.top)>1)bad.push([a.id,b.id]);}return bad');assert.deepEqual(overlap,[],JSON.stringify({width,tabId,fraction,overlap}));}
+   for(const fraction of [0,.5,1]){
+    await ui('const b=s.querySelector(".cwb-window-body");b.scrollTop=b.scrollHeight*'+fraction+';return true');
+    const overlap=await ui(`
+     const body=s.querySelector(".cwb-window-body"),clip=body.getBoundingClientRect();
+     const controls=[...body.querySelectorAll("button,select")]
+      .filter(e=>!e.closest("[hidden]")&&!e.closest("details:not([open])")&&e.checkVisibility({visibilityProperty:true,contentVisibilityAuto:true}))
+      .map(e=>({e,r:e.getBoundingClientRect()}))
+      .filter(({r})=>r.width>1&&r.height>1&&r.bottom>clip.top+2&&r.top<clip.bottom-2);
+     const intersects=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
+     // The star overlays its own image. Require separate hit targets and keep
+     // every pixel of the status chips and title outside the star.
+     const usableFavorite=(card,star)=>{
+      if(!card.e.matches('.cwb-saved-card')||!star.e.matches('.cwb-favorite')||card.e.nextElementSibling!==star.e)return false;
+      const thumb=card.e.querySelector('.cwb-saved-thumb').getBoundingClientRect(),r=star.r;
+      if(r.width<24||r.height<24||r.top<thumb.top||r.bottom>thumb.bottom||r.left<thumb.left+thumb.width/2||r.right>thumb.right)return false;
+      if([...card.e.querySelectorAll('.cwb-saved-active,.cwb-saved-tag,.cwb-saved-info')].some(e=>intersects(e.getBoundingClientRect(),r)))return false;
+      const hit=(el,rect)=>{
+       const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+       return y<=clip.top+2||y>=clip.bottom-2||el.contains(s.elementFromPoint(x,y));
+      };
+      return hit(star.e,r)&&hit(card.e,thumb);
+     };
+     const bad=[];
+     for(let i=0;i<controls.length;i++)for(let j=i+1;j<controls.length;j++){
+      const a=controls[i],b=controls[j];
+      if(intersects(a.r,b.r)&&!usableFavorite(a,b))bad.push([a.e.id,b.e.id]);
+     }
+     return bad`);
+    assert.deepEqual(overlap,[],JSON.stringify({width,tabId,fraction,overlap}));
+   }
   }
   await ui('s.getElementById("cwb-tab-wallpapers").click();s.querySelector(".cwb-library-grid").scrollIntoView();return true');
   if(process.env.CWB_PANEL_EVIDENCE_DIR){await mkdir(process.env.CWB_PANEL_EVIDENCE_DIR,{recursive:true});const png=await c.call('Page.captureScreenshot',{format:'png'});await writeFile(path.join(process.env.CWB_PANEL_EVIDENCE_DIR,'panel-'+width+'.png'),Buffer.from(png.data,'base64'));}

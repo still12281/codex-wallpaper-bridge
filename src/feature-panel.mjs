@@ -19,6 +19,110 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
  savedGalleryWrap.innerHTML='<div class="cwb-saved-head"><p id="cwb-saved-heading" class="cwb-group-label">已保存的壁纸（点击预览，双击或点按钮切换）</p><button id="cwb-saved-manage-toggle" type="button" class="cwb-soft-btn" data-cwb-control>批量管理</button></div><div id="cwb-saved-search-bar" class="cwb-saved-toolbar" hidden><input id="cwb-saved-search" type="search" data-cwb-control placeholder="搜索已保存壁纸名称" aria-label="搜索已保存壁纸"></div><div id="cwb-saved-manage-bar" class="cwb-saved-manage-bar" hidden><span id="cwb-saved-manage-status" role="status">已选 0 项</span><div class="cwb-saved-manage-actions"><button id="cwb-saved-select-page" type="button" class="cwb-soft-btn" data-cwb-control>全选本页</button><button id="cwb-saved-select-all" type="button" class="cwb-soft-btn" data-cwb-control>全选全部</button><button id="cwb-saved-select-clear" type="button" class="cwb-soft-btn" data-cwb-control>清空</button><button id="cwb-saved-delete-selected" type="button" data-cwb-variant="danger" data-cwb-control>删除所选</button></div></div><div id="cwb-saved-gallery" class="cwb-saved-gallery" role="list" aria-label="已保存的壁纸"></div><div id="cwb-saved-pager" class="cwb-row cwb-pagination" hidden><button id="cwb-saved-prev" type="button" data-cwb-control aria-label="上一页已保存壁纸">上一页</button><span id="cwb-saved-page" role="status"></span><button id="cwb-saved-next" type="button" data-cwb-control aria-label="下一页已保存壁纸">下一页</button></div>';
  saved.after(savedGalleryWrap);
  const savedGallery=savedGalleryWrap.querySelector('#cwb-saved-gallery');
+ const savedScope=control('select','cwb-saved-scope');
+ savedScope.setAttribute('aria-label','已保存壁纸范围');
+ $('cwb-saved-search-bar').prepend(savedScope);
+ const groupBar=document.createElement('div');
+ groupBar.className='cwb-group-tools';
+ groupBar.innerHTML=`
+  <div class="cwb-saved-manage-actions" id="cwb-group-actions">
+   <select id="cwb-group-target" data-cwb-control aria-label="要管理的分组"></select>
+   <button id="cwb-group-add" type="button" data-cwb-control class="cwb-soft-btn">加入</button>
+   <button id="cwb-group-remove" type="button" data-cwb-control class="cwb-soft-btn">移出</button>
+   <span class="cwb-saved-manage-actions">
+    <button id="cwb-group-create" type="button" data-cwb-control class="cwb-soft-btn">新建分组</button>
+    <button id="cwb-group-rename" type="button" data-cwb-control class="cwb-soft-btn">改名</button>
+    <button id="cwb-group-delete" type="button" data-cwb-control data-cwb-variant="danger">删除组</button>
+   </span>
+  </div>
+  <div class="cwb-saved-manage-actions" id="cwb-group-editor" hidden>
+   <input id="cwb-group-name" data-cwb-control type="text" maxlength="80" placeholder="分组名称" aria-label="分组名称">
+   <button id="cwb-group-save" type="button" data-cwb-control data-cwb-variant="primary">创建</button>
+   <button id="cwb-group-cancel" type="button" data-cwb-control class="cwb-soft-btn">取消</button>
+  </div>`;
+ $('cwb-saved-manage-bar').append(groupBar);
+ const groupTarget=$('cwb-group-target'),groupName=$('cwb-group-name');
+ const collectionGroups=()=>config.collections?.groups||[];
+ const findGroup=id=>collectionGroups().find(group=>group.id===id);
+ const setChoices=(select,items,groups,value)=>{
+  const key=JSON.stringify([items,groups.map(g=>[g.id,g.name])]);
+  if(select.dataset.choices!==key){
+   select.dataset.choices=key;
+   select.replaceChildren(...items.map(([id,name])=>new Option(name,id)));
+   if(groups.length){
+    const section=document.createElement('optgroup');
+    section.label='自定义分组';
+    section.append(...groups.map(g=>new Option(g.name,g.id)));
+    select.append(section);
+   }
+  }
+  select.value=value;
+  select.title=select.selectedOptions[0]?.text||'';
+ };
+ let groupEdit=null;
+ const syncGroupControls=()=>{
+  const locked=!!tools.isBusy?.(),target=findGroup(groupTarget.value),members=new Set(target?.ids);
+  const ids=[...savedChecked];
+  groupTarget.disabled=locked||!target;
+  $('cwb-group-add').disabled=locked||!target||!ids.some(id=>!members.has(id));
+  $('cwb-group-remove').disabled=locked||!ids.some(id=>members.has(id));
+  $('cwb-group-rename').disabled=$('cwb-group-delete').disabled=locked||!target;
+  $('cwb-group-editor').hidden=!groupEdit;
+  $('cwb-group-actions').hidden=!!groupEdit;
+  $('cwb-group-save').textContent=groupEdit?.id?'保存组名':ids.length?'创建并加入 '+ids.length+' 项':'创建';
+  $('cwb-group-save').disabled=locked||!groupName.value.trim();
+ };
+ const editGroup=group=>{
+  groupEdit={id:group?.id};
+  groupName.value=group?.name||'';
+  syncGroupControls();
+  groupName.focus({preventScroll:true});
+  groupName.select();
+ };
+ groupTarget.onchange=()=>{
+  groupTarget.title=groupTarget.selectedOptions[0]?.text||'';
+  syncGroupControls();
+ };
+ $('cwb-group-create').onclick=()=>editGroup();
+ $('cwb-group-rename').onclick=()=>editGroup(findGroup(groupTarget.value));
+ $('cwb-group-cancel').onclick=()=>{
+  const focus=groupEdit.id?'cwb-group-rename':'cwb-group-create';
+  groupEdit=null;
+  syncGroupControls();
+  $(focus).focus({preventScroll:true});
+ };
+ groupName.oninput=syncGroupControls;
+ groupName.onkeydown=e=>{
+  if(e.isComposing||!['Enter','Escape'].includes(e.key))return;
+  e.preventDefault();
+  e.stopPropagation();
+  $(e.key==='Enter'?'cwb-group-save':'cwb-group-cancel').click();
+ };
+ $('cwb-group-save').onclick=async()=>{
+  const result=await busy(async()=>{
+   const name=groupName.value.trim(),groupId=groupEdit.id;
+   const request=groupId?{op:'rename',groupId,name}:{op:'create',name,ids:[...savedChecked]};
+   const response=await send({action:'collection-edit',...request});
+   groupEdit=null;
+   if(!groupId){
+    setChoices(groupTarget,[],response.config.collections.groups,response.groupId);
+    savedChecked.clear();
+   }
+   return response;
+  },'保存分组失败');
+  if(result?.config)groupTarget.focus({preventScroll:true});
+ };
+ for(const op of ['add','remove'])$('cwb-group-'+op).onclick=()=>busy(async()=>{
+  const result=await send({action:'collection-edit',op,groupId:groupTarget.value,ids:[...savedChecked]});
+  savedChecked.clear();
+  return result;
+ },'更新分组失败');
+ $('cwb-group-delete').onclick=()=>busy(async()=>{
+  const group=findGroup(groupTarget.value);
+  const warning=config.rotation?.groupId===group.id?'自动轮播将停止，请重新选择轮播来源。':'';
+  if(!await tools.askChoice('删除分组','删除“'+group.name+'”分组？组内壁纸仍会保留。'+warning,'删除分组'))return {config,cancelled:true,message:'已取消删除分组。'};
+  return send({action:'collection-edit',op:'delete',groupId:group.id});
+ },'删除分组失败');
  const locate=$('library-relocate');
  let restoreLocateFocus=false;
  const paintPreviewImage=(img,result)=>{
@@ -114,23 +218,32 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
  let savedFilteredGroups=[],savedPageGroups=[];
  const syncSavedManageControls=()=>{
   const locked=!!tools.isBusy?.(),count=savedChecked.size;
-  const pageAllChecked=savedPageGroups.length>0&&savedPageGroups.every(g=>savedChecked.has(g.id));
+  const pageAllChecked=savedPageGroups.length>0&&savedPageGroups.every(g=>savedChecked.has(g.logicalId));
   $('cwb-saved-manage-toggle').textContent=savedManage?'完成管理':'批量管理';
-  $('cwb-saved-manage-toggle').disabled=locked||!tools.libraryGroups(config).length;
+  $('cwb-saved-manage-toggle').disabled=locked;
   $('cwb-saved-manage-bar').hidden=!savedManage;
-  $('cwb-saved-manage-status').textContent='已选 '+count+' 项';
+  const outside=count?savedFilteredGroups.reduce((n,g)=>n-Number(savedChecked.has(g.logicalId)),count):0;
+  $('cwb-saved-manage-status').textContent='已选 '+count+' 项'+(outside?'（筛选外 '+outside+' 项）':'');
   $('cwb-saved-select-page').textContent=pageAllChecked?'取消本页':'全选本页';
   $('cwb-saved-select-page').disabled=locked||!savedPageGroups.length;
-  $('cwb-saved-select-all').textContent=savedQuery.trim()?'全选筛选':'全选全部';
+  $('cwb-saved-select-all').textContent=savedQuery.trim()||savedScope.value!=='all'?'全选筛选':'全选全部';
   $('cwb-saved-select-all').disabled=locked||!savedFilteredGroups.length;
   $('cwb-saved-select-clear').disabled=locked||!count;
   $('cwb-saved-delete-selected').disabled=locked||!count;
   $('cwb-saved-delete-selected').textContent=count?'删除所选（'+count+'）':'删除所选';
+  if(savedManage)syncGroupControls();
+ };
+ const syncFavorite=(button,group)=>{
+  const active=!!config.collections?.favorites?.includes(group.logicalId);
+  button.setAttribute('aria-pressed',String(active));
+  button.title=active?'取消收藏':'收藏';
+  button.setAttribute('aria-label',button.title+' '+group.name);
+  button.disabled=!!tools.isBusy?.();
  };
  const syncSavedGallerySelection=()=>{
   const locked=!!tools.isBusy?.();
   for(const btn of savedGallery.querySelectorAll('.cwb-saved-card')){
-   const ids=(btn.dataset.groupIds||'').split('|'),groupId=btn.dataset.savedId;
+   const ids=(btn.dataset.groupIds||'').split('|'),groupId=btn.dataset.logicalId;
    const isSelected=!savedManage&&!!savedId&&ids.includes(savedId);
    const isChecked=savedManage&&savedChecked.has(groupId);
    btn.classList.toggle('is-selected',isSelected);
@@ -140,29 +253,36 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
    if(mark){mark.hidden=!savedManage;mark.textContent=isChecked?'✓':'';}
    btn.disabled=locked;
   }
+  for(const [index,button]of savedGallery.querySelectorAll('.cwb-favorite').entries())syncFavorite(button,savedPageGroups[index]);
   syncSavedManageControls();
  };
  const renderSavedGallery=()=>{
   const list=tools.libraryGroups(config),locked=!!tools.isBusy?.(),isOpen=!!s.querySelector('dialog')?.open;
-  if(!list.length){savedManage=false;savedChecked.clear();savedQuery='';savedPage=0;}
-  const validGroupIds=new Set(list.map(g=>g.id));
-  for(const id of [...savedChecked])if(!validGroupIds.has(id))savedChecked.delete(id);
-  savedGalleryWrap.hidden=!list.length;
+  const groups=collectionGroups(),byId=new Map(list.map(g=>[g.logicalId,g]));
+  if(!list.length&&!groups.length){savedManage=false;groupEdit=null;savedQuery='';savedPage=0;}
+  for(const id of savedChecked)if(!byId.has(id))savedChecked.delete(id);
+  savedGalleryWrap.hidden=!list.length&&!groups.length;
+  const scopes=[['all','全部壁纸'],['favorites','我的收藏'],['recent','最近使用']];
+  const scope=savedScope.value,group=findGroup(scope);
+  setChoices(savedScope,scopes,groups,group||scopes.some(([key])=>key===scope)?scope:'all');
+  if(groupEdit?.id&&!findGroup(groupEdit.id))groupEdit=null;
+  setChoices(groupTarget,groups.length?[]:[['','暂无分组']],groups,findGroup(groupTarget.value)?.id||group?.id||groups[0]?.id||'');
+  const scoped=savedScope.value==='all'?list:(group?.ids||config.collections?.[savedScope.value]||[]).map(id=>byId.get(id)).filter(Boolean);
   const q=savedQuery.trim().toLowerCase();
-  const filtered=q?list.filter(g=>g.name.toLowerCase().includes(q)):list;
+  const filtered=q?scoped.filter(g=>g.name.toLowerCase().includes(q)):scoped;
   const pages=Math.max(1,Math.ceil(filtered.length/SAVED_PAGE_SIZE));
   savedPage=Math.min(Math.max(0,savedPage),pages-1);
   const pageItems=filtered.slice(savedPage*SAVED_PAGE_SIZE,(savedPage+1)*SAVED_PAGE_SIZE);
   savedFilteredGroups=filtered;savedPageGroups=pageItems;
-  $('cwb-saved-heading').textContent=savedManage?'批量管理已保存壁纸（点击卡片勾选）':'已保存的壁纸（共 '+list.length+' 张 · 点击预览，双击切换）';
-  $('cwb-saved-search-bar').hidden=!(list.length>SAVED_PAGE_SIZE||savedManage||!!q);
+  $('cwb-saved-heading').textContent=savedManage?'批量管理已保存壁纸（点击卡片勾选）':'已保存的壁纸（共 '+filtered.length+' 张 · 点击预览，双击切换）';
+  $('cwb-saved-search-bar').hidden=false;
   if($('cwb-saved-search').value!==savedQuery)$('cwb-saved-search').value=savedQuery;
   $('cwb-saved-search').disabled=locked;
   $('cwb-saved-pager').hidden=pages<=1;
   $('cwb-saved-page').textContent=(savedPage+1)+' / '+pages;
   $('cwb-saved-prev').disabled=locked||savedPage===0;
   $('cwb-saved-next').disabled=locked||savedPage>=pages-1;
-  const sig=JSON.stringify([savedManage,savedPage,q,pageItems.map(g=>[g.id,g.name,cacheKeyFor(g.entry),shortModeLabel(g.entry),needsConfirm(g.entry),g.entries.some(e=>e.id===config.selectedId)])]);
+  const sig=JSON.stringify([savedManage,savedPage,savedScope.value,q,pageItems.map(g=>[g.logicalId,g.id,g.name,cacheKeyFor(g.entry),shortModeLabel(g.entry),needsConfirm(g.entry),g.entries.some(e=>e.id===config.selectedId)])]);
   if(sig===savedGallerySig&&savedGallery.children.length===(pageItems.length||1)){
    syncSavedGallerySelection();
    if(isOpen){
@@ -177,30 +297,51 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
   const focusedCard=s.activeElement?.closest('.cwb-saved-card')?.dataset.savedId;
   savedGallerySig=sig;galleryQueue.length=0;savedGallery.replaceChildren();
   if(!pageItems.length){
-   const empty=document.createElement('p');empty.className='cwb-saved-empty';empty.textContent=q?'没有匹配的已保存壁纸。':'尚未保存壁纸。';
+   const empty=document.createElement('p');empty.className='cwb-saved-empty';
+   empty.textContent=q?'没有匹配的已保存壁纸。':group?'分组里暂无壁纸。在“全部壁纸”中批量勾选后即可加入。':savedScope.value==='favorites'?'点击壁纸上的星标即可收藏。':savedScope.value==='recent'?'手动切换成功的壁纸会出现在这里。':'尚未保存壁纸。';
    savedGallery.append(empty);syncSavedManageControls();return;
   }
   for(const group of pageItems){
-   const entry=group.entry,isActive=group.entries.some(e=>e.id===config.selectedId),isSelected=!savedManage&&group.entries.some(e=>e.id===savedId),isChecked=savedManage&&savedChecked.has(group.id),pending=needsConfirm(entry);
-   const btn=document.createElement('button');btn.type='button';btn.className='cwb-saved-card'+(isSelected?' is-selected':'')+(isActive?' is-active':'')+(isChecked?' is-checked':'');btn.dataset.savedId=group.id;btn.dataset.entryId=entry.id;btn.dataset.groupIds=group.entries.map(e=>e.id).join('|');btn.setAttribute('role','listitem');btn.setAttribute('aria-pressed',String(savedManage?isChecked:isSelected));btn.disabled=locked;btn.title=pending?group.name+'（待首次确认：首次手动应用需确认，确认前不参与轮播）':group.name;
+   const entry=group.entry,isActive=group.entries.some(e=>e.id===config.selectedId),isSelected=!savedManage&&group.entries.some(e=>e.id===savedId),isChecked=savedManage&&savedChecked.has(group.logicalId),pending=needsConfirm(entry);
+   const tile=document.createElement('div');tile.className='cwb-saved-tile';tile.setAttribute('role','listitem');
+   const btn=document.createElement('button');btn.type='button';btn.className='cwb-saved-card'+(isSelected?' is-selected':'')+(isActive?' is-active':'')+(isChecked?' is-checked':'');btn.dataset.savedId=group.id;btn.dataset.entryId=entry.id;btn.dataset.groupIds=group.entries.map(e=>e.id).join('|');btn.setAttribute('aria-pressed',String(savedManage?isChecked:isSelected));btn.disabled=locked;btn.title=pending?group.name+'（待首次确认：首次手动应用需确认，确认前不参与轮播）':group.name;
    btn.innerHTML='<div class="cwb-saved-thumb"><img hidden alt="">'+(isActive?'<span class="cwb-saved-active">使用中</span>':'')+'<span class="cwb-saved-check"'+(savedManage?'':' hidden')+'>'+(isChecked?'✓':'')+'</span><span class="cwb-saved-tag">'+shortModeLabel(entry)+(pending?' · 待确认':'')+'</span></div><div class="cwb-saved-info"><span class="cwb-saved-name"></span><span class="cwb-saved-sub"></span></div>';
    btn.querySelector('.cwb-saved-name').textContent=group.name;
    btn.querySelector('.cwb-saved-sub').textContent=pending?modeLabel(entry)+' · 待首次确认':modeLabel(entry);
    if(isOpen)queueThumb(entry,btn.querySelector('img'));
-   btn.onclick=()=>{if($('import').disabled)return;if(savedManage){savedChecked.has(group.id)?savedChecked.delete(group.id):savedChecked.add(group.id);syncSavedGallerySelection();return;}selectSaved(group.id,true);};
+   btn.dataset.logicalId=group.logicalId;
+   btn.onclick=()=>{if($('import').disabled)return;if(savedManage){savedChecked.has(group.logicalId)?savedChecked.delete(group.logicalId):savedChecked.add(group.logicalId);syncSavedGallerySelection();return;}selectSaved(group.id,true);};
    btn.ondblclick=()=>{if($('import').disabled||savedManage)return;previewPinned=false;tools.applyLive(group.id);};
-   savedGallery.append(btn);
+   tile.append(btn);
+   if(!savedManage){
+    const star=control('button','cwb-favorite-'+group.logicalId);
+    star.type='button';star.className='cwb-favorite';
+    star.innerHTML='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 3.1 6.5 7.1 1-5.1 5 1.2 7-6.3-3.3-6.3 3.3 1.2-7-5.1-5 7.1-1Z"/></svg>';
+    syncFavorite(star,group);
+    star.onclick=async()=>{
+     const favorite=star.getAttribute('aria-pressed')!=='true';
+     const result=await busy(()=>send({action:'collection-edit',op:'favorite',ids:[group.logicalId],favorite}),'更新收藏失败');
+     if(result?.config&&!star.isConnected)(savedGallery.querySelector('.cwb-favorite')||savedScope).focus({preventScroll:true});
+    };
+    tile.append(star);
+   }
+   savedGallery.append(tile);
    if(group.id===focusedCard)btn.focus({preventScroll:true});
   }
   syncSavedManageControls();
   if(galleryQueue.length)pumpGalleryQueue();
  };
- $('cwb-saved-manage-toggle').onclick=()=>{if(tools.isBusy?.())return;savedManage=!savedManage;if(!savedManage)savedChecked.clear();renderSavedGallery();};
+ savedScope.onchange=()=>{
+  savedPage=0;
+  if(findGroup(savedScope.value)&&!groupEdit)groupTarget.value=savedScope.value;
+  renderSavedGallery();
+ };
+ $('cwb-saved-manage-toggle').onclick=()=>{if(tools.isBusy?.())return;savedManage=!savedManage;if(!savedManage){groupEdit=null;savedChecked.clear();}renderSavedGallery();};
  $('cwb-saved-search').oninput=()=>{savedQuery=$('cwb-saved-search').value;savedPage=0;renderSavedGallery();};
  $('cwb-saved-prev').onclick=()=>{if(savedPage>0){savedPage--;renderSavedGallery();}};
  $('cwb-saved-next').onclick=()=>{savedPage++;renderSavedGallery();};
- $('cwb-saved-select-page').onclick=()=>{if(tools.isBusy?.())return;const all=savedPageGroups.length>0&&savedPageGroups.every(g=>savedChecked.has(g.id));for(const g of savedPageGroups)all?savedChecked.delete(g.id):savedChecked.add(g.id);syncSavedGallerySelection();};
- $('cwb-saved-select-all').onclick=()=>{if(tools.isBusy?.())return;for(const g of savedFilteredGroups)savedChecked.add(g.id);syncSavedGallerySelection();};
+ $('cwb-saved-select-page').onclick=()=>{if(tools.isBusy?.())return;const all=savedPageGroups.length>0&&savedPageGroups.every(g=>savedChecked.has(g.logicalId));for(const g of savedPageGroups)all?savedChecked.delete(g.logicalId):savedChecked.add(g.logicalId);syncSavedGallerySelection();};
+ $('cwb-saved-select-all').onclick=()=>{if(tools.isBusy?.())return;for(const g of savedFilteredGroups)savedChecked.add(g.logicalId);syncSavedGallerySelection();};
  $('cwb-saved-select-clear').onclick=()=>{if(tools.isBusy?.())return;savedChecked.clear();syncSavedGallerySelection();};
  $('cwb-saved-delete-selected').onclick=()=>busy(async()=>{const ids=[...savedChecked];if(!ids.length)throw Error('请先勾选要删除的壁纸');if(!await tools.askChoice('批量删除壁纸','将从 Codex 删除已勾选的 '+ids.length+' 张壁纸及其全部播放版本。\n如当前壁纸被移除，将切换到可用的图片或视频。没有可用项时恢复原生背景。\n原素材保持不变，此操作不可撤销。','删除所选'))return {config,cancelled:true,message:'已取消批量删除。'};const result=await send({action:'delete-batch',ids,allVersions:true});savedChecked.clear();if(!result.config?.library?.length)savedManage=false;return result;},'批量删除失败');
  const selectSaved=(id,pin=false,refresh=false)=>{if(id!==savedId)restoreLocateFocus=false;locate.hidden=true;$('library-apply').hidden=false;if(pin)previewPinned=true;savedId=id;const entry=config.library.find(e=>e.id===id),pending=needsConfirm(entry);$('library').value=entry?.id||'';$('library-preview-name').textContent=tools.libraryGroups(config).find(g=>g.entries.some(e=>e.id===id))?.name||(config.library.length?'请选择壁纸':'尚未导入壁纸');$('library-preview-name').title=$('library-preview-name').textContent;const active=!!entry&&entry.id===config.selectedId;$('library-preview-badge').textContent=entry?(active?'正在使用 · '+modeLabel(entry):pending?'待首次确认 · '+modeLabel(entry):'预览中 · '+modeLabel(entry)):'尚未导入';$('library-preview-badge').dataset.active=String(active);const spec=entry?.limits?`${entry.limits.maxWidth} / ${entry.limits.fps||24} FPS`:'';$('library-preview-mode').textContent=entry?[entry.mode==='webwallgl'?'WebGL 沙箱场景':entry.mode==='realtime'?(entry.engine==='chromium-web'?'本地网页脚本':'原版引擎渲染'):modeLabel(entry),spec,pending?'首次手动应用需确认，确认前不参与轮播':''].filter(Boolean).join(' · '):'导入后可在这里预览与应用';$('library-apply').textContent=active?'当前已应用':pending?'确认并切换':'确定切换';$('library-apply').dataset.applied=String(active);$('library-preview-image').hidden=true;for(const key of ['library-delete'])$(key).disabled=!entry||$('import').disabled;$('library-apply').disabled=!entry||$('import').disabled;
@@ -468,11 +609,54 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
  rotation.innerHTML='<div class="cwb-setting-row"><span class="cwb-row-meta"><span class="cwb-row-title">自动轮播壁纸</span><span class="cwb-row-desc">切到后台时等待；手动切换优先，失败项自动跳过</span></span><span class="cwb-row-ctrl"><button id="cwb-rotation-next" type="button" class="cwb-soft-btn" data-cwb-control>下一张</button><input id="cwb-rotation-enabled" data-cwb-control type="checkbox" aria-label="自动轮播"></span></div><label class="cwb-setting-row"><span class="cwb-row-meta"><span class="cwb-row-title">轮播间隔（秒）</span></span><span class="cwb-row-ctrl"><input id="cwb-rotation-interval" data-cwb-control type="number" min="10" max="86400" value="60"></span></label><label class="cwb-setting-row"><span class="cwb-row-meta"><span class="cwb-row-title">播放顺序</span></span><span class="cwb-row-ctrl"><select id="cwb-rotation-order" data-cwb-control><option value="sequential">依次播放</option><option value="shuffle">随机且不重复当前项</option></select></span></label><div class="cwb-setting-row cwb-row-stack" id="cwb-rotation-items-row"><div class="cwb-rot-head"><span class="cwb-row-meta"><span class="cwb-row-title">轮播素材</span><span id="cwb-rotation-count" class="cwb-row-desc">未勾选，默认轮播全部已保存项目</span></span><span class="cwb-rot-actions"><button id="cwb-rotation-approve-all" type="button" class="cwb-soft-btn" data-cwb-control hidden>批量确认</button><button id="cwb-rotation-clear" type="button" class="cwb-soft-btn" data-cwb-control>清空勾选</button></span></div><div id="cwb-rotation-list" class="cwb-rot-list" role="group" aria-label="轮播素材列表"></div><select id="cwb-rotation-items" data-cwb-control multiple size="4" hidden></select></div><div class="cwb-group-footer"><span class="cwb-row-meta"><span class="cwb-row-desc">修改间隔或素材后点击保存生效</span></span><button id="cwb-rotation-save" type="button" class="cwb-soft-btn" data-cwb-control>保存轮播设置</button></div>';
  $('surface-options').before(rotation);
  attachSegmented($('cwb-rotation-order'),{sequential:'依次',shuffle:'随机'});
- const pendingRealtimeEntries=()=>config.library.filter(e=>needsConfirm(e)&&['realtime','webwallgl'].includes(e.mode)&&e.projectRoot);
- const syncRotationSelection=()=>{const opts=[...$('cwb-rotation-items').options],selected=opts.filter(o=>o.selected&&!o.disabled).length,pending=opts.filter(o=>o.disabled).length,pendingList=pendingRealtimeEntries(),locked=!!tools.isBusy?.();$('cwb-rotation-count').textContent=(selected?`已选 ${selected} 项（点击“保存轮播设置”生效）`:'未勾选，默认轮播全部已确认项目')+(pending?` · 另有 ${pending} 项待首次确认，确认前不参与轮播`:'');$('cwb-rotation-clear').disabled=locked||!selected;$('cwb-rotation-approve-all').hidden=!pendingList.length;$('cwb-rotation-approve-all').disabled=locked||!pendingList.length;$('cwb-rotation-approve-all').textContent='批量确认（'+pendingList.length+' 项）';};
+ const sourceRow=document.createElement('label');
+ sourceRow.className='cwb-setting-row';
+ sourceRow.innerHTML='<span class="cwb-row-meta"><span class="cwb-row-title">轮播来源</span><span id="cwb-rotation-report" role="status" class="cwb-row-desc"></span></span><span class="cwb-row-ctrl"><select id="cwb-rotation-source" data-cwb-control aria-label="轮播来源"></select></span>';
+ $('cwb-rotation-items-row').before(sourceRow);
+ const source=$('cwb-rotation-source');
+ let savedSource,manualChanged=false,rotationGroups=[];
+ // A group changes membership only. Preserve the exact manual renderer IDs,
+ // including unavailable entries, until the user edits the manual list.
+ const manualIds=()=>{
+  if(source.value||!manualChanged)return config.rotation?.ids||[];
+  return [...$('cwb-rotation-items').selectedOptions].filter(o=>!o.disabled).map(o=>o.value);
+ };
+ const pendingRealtimeEntries=()=>{
+  const members=source.value?new Set(findGroup(source.value)?.ids):null;
+  const entries=members?rotationGroups.filter(g=>members.has(g.logicalId)).flatMap(g=>g.entries):config.library;
+  return entries.filter(e=>needsConfirm(e)&&['realtime','webwallgl'].includes(e.mode)&&e.projectRoot);
+ };
+ const syncRotationSelection=()=>{
+  const opts=[...$('cwb-rotation-items').options],selected=opts.filter(o=>o.selected&&!o.disabled).length,pending=opts.filter(o=>o.disabled).length;
+  const pendingList=pendingRealtimeEntries(),locked=!!tools.isBusy?.(),group=findGroup(source.value),deleted=!!source.value&&!group;
+  const ids=manualIds(),summary=window.__cwbRotationSource?.({...config,rotation:{...config.rotation,ids}},source.value||null,rotationGroups);
+  const report=[];
+  if(summary&&!deleted){
+   if(group&&!group.ids.length)report.push('空分组');
+   report.push('可播放 '+summary.playable+' 项');
+   if(summary.hidden)report.push('已隐藏 '+summary.hidden+' 项');
+   if(summary.missing)report.push('引用失效 '+summary.missing+' 项');
+   if(summary.pending)report.push('待首次确认 '+summary.pending+' 项');
+   if(summary.playable<2)report.push('不足 2 项，保留当前背景');
+  }
+  if(!collectionGroups().length&&!deleted)report.push('可在“我的壁纸”批量管理中新建分组');
+  source.title=source.selectedOptions[0]?.text||'';
+  $('cwb-rotation-report').textContent=deleted?'分组已删除，请重新选择轮播来源。':report.join(' · ');
+  $('cwb-rotation-list').hidden=$('cwb-rotation-clear').hidden=!!source.value;
+  $('cwb-rotation-items-row').hidden=!!source.value&&!pendingList.length;
+  $('cwb-rotation-count').textContent=group?'仅处理本组的实时壁纸':(selected?`已选 ${selected} 项（点击“保存轮播设置”生效）`:ids.length?'手选项暂不可用，可清空或重新勾选':'未勾选，默认轮播全部已确认项目')+(pending?` · 另有 ${pending} 项待首次确认，确认前不参与轮播`:'');
+  $('cwb-rotation-clear').disabled=locked||!ids.length;
+  $('cwb-rotation-approve-all').hidden=!pendingList.length;
+  $('cwb-rotation-approve-all').disabled=locked||!pendingList.length;
+  $('cwb-rotation-approve-all').textContent='批量确认（'+pendingList.length+' 项）';
+  $('cwb-rotation-save').disabled=locked||deleted;
+  $('cwb-rotation-next').disabled=locked||deleted||source.value!==savedSource;
+ };
+ source.onchange=syncRotationSelection;
  $('cwb-rotation-approve-all').onclick=()=>busy(async()=>{const pendingList=pendingRealtimeEntries();if(!pendingList.length)return {config,message:'没有待确认的实时壁纸。'};const webgl=pendingList.filter(e=>e.mode==='webwallgl').length,web=pendingList.filter(e=>e.engine==='chromium-web').length,native=pendingList.length-webgl-web,parts=[];if(webgl)parts.push('GPU 直绘（WebGL）'+webgl+' 项');if(native)parts.push('原版兼容 '+native+' 项');if(web)parts.push('网页浏览器 '+web+' 项');const names=pendingList.slice(0,12).map(e=>e.name).join('、')+(pendingList.length>12?' 等共 '+pendingList.length+' 项':'');const text='将为以下 '+pendingList.length+' 项实时壁纸授予运行确认（'+parts.join('，')+'）：\n'+names+'\n\n说明：这些项目会在切换或轮播到它们时执行作者脚本或启动对应渲染；本次授权不立即切换当前背景，确认后即可参与轮播，个别失败项轮播时会自动跳过。';if(!await tools.askChoice('批量确认实时壁纸（'+pendingList.length+' 项）',text,'确认授权'))return {config,cancelled:true,message:'已取消批量确认。'};const allIds=pendingList.map(e=>e.id);let lastConfig=config,authorized=0,skipped=0;for(let i=0;i<allIds.length;i+=500){const r=await send({action:'realtime-authorize-batch',ids:allIds.slice(i,i+500),confirmed:true});if(r.config)lastConfig=r.config;authorized+=r.authorized?.length||0;skipped+=r.skipped?.length||0;}return {config:lastConfig,message:'已确认 '+authorized+' 项实时壁纸的运行授权，可直接参与轮播；'+(skipped?'跳过 '+skipped+' 项不可用项目；':'')+'当前背景保持不变。'};},'批量确认失败');
- $('cwb-rotation-clear').onclick=()=>{if(tools.isBusy?.())return;for(const o of $('cwb-rotation-items').options)o.selected=false;for(const input of $('cwb-rotation-list').querySelectorAll('input[type=checkbox]'))input.checked=false;syncRotationSelection();};
- $('cwb-rotation-save').onclick=()=>busy(()=>send({action:'rotation-config',enabled:$('cwb-rotation-enabled').checked,intervalSeconds:Number($('cwb-rotation-interval').value),order:$('cwb-rotation-order').value,ids:[...$('cwb-rotation-items').selectedOptions].filter(o=>!o.disabled).map(o=>o.value)}));$('cwb-rotation-next').onclick=()=>busy(()=>send({action:'rotation-next'}));
+ $('cwb-rotation-clear').onclick=()=>{if(tools.isBusy?.())return;manualChanged=true;for(const o of $('cwb-rotation-items').options)o.selected=false;for(const input of $('cwb-rotation-list').querySelectorAll('input[type=checkbox]'))input.checked=false;syncRotationSelection();};
+ $('cwb-rotation-save').onclick=()=>busy(()=>send({action:'rotation-config',enabled:$('cwb-rotation-enabled').checked,intervalSeconds:Number($('cwb-rotation-interval').value),order:$('cwb-rotation-order').value,groupId:source.value||null,ids:manualIds()}));
+ $('cwb-rotation-next').onclick=()=>busy(()=>send({action:'rotation-next'}));
 
  // Playback & Quality (matching prototype!)
  const tiers=document.createElement('div');tiers.id='cwb-display-options';tiers.className='cwb-section-stack';
@@ -570,16 +754,23 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
  let rotationKey;
  const refreshRotation=()=>{
   const rotation=config.rotation||{};
+  const committed=rotation.groupId||'',value=committed===savedSource?source.value:committed;
+  savedSource=committed;
+  const choices=[['','手选列表']];
+  if(value&&!findGroup(value))choices.push([value,'已删除的分组']);
+  setChoices(source,choices,collectionGroups(),value);
   $('cwb-rotation-enabled').checked=!!rotation.enabled;
   $('cwb-rotation-interval').value=rotation.intervalSeconds||60;
   $('cwb-rotation-order').value=rotation.order||'sequential';
-  const rotEntries=tools.libraryGroups(config).map(g=>{
+  rotationGroups=tools.libraryGroups(config);
+  const savedIds=new Set(rotation.ids);
+  const rotEntries=rotationGroups.map(g=>{
    const valid=g.entries.filter(e=>['realtime','webwallgl'].includes(e.mode)?e.projectRoot:e.file);
    const approved=valid.filter(e=>!needsConfirm(e));
-   const e=approved.find(e=>rotation.ids?.includes(e.id))||approved.find(e=>e.id===g.id)||approved[0]||valid.find(e=>e.id===g.id)||valid[0];
+   const e=approved.find(e=>savedIds.has(e.id))||approved.find(e=>e.id===g.id)||approved[0]||valid.find(e=>e.id===g.id)||valid[0];
    if(!e)return null;
    const pending=needsConfirm(e);
-   return {id:e.id,name:g.name,mode:modeLabel(e),shortMode:shortModeLabel(e),pending,selected:!pending&&(g.entries.some(entry=>!needsConfirm(entry)&&rotation.ids?.includes(entry.id))||false)};
+   return {id:e.id,name:g.name,mode:modeLabel(e),shortMode:shortModeLabel(e),pending,selected:!pending&&g.entries.some(entry=>!needsConfirm(entry)&&savedIds.has(entry.id))};
   }).filter(Boolean);
   const rotList=$('cwb-rotation-list'),rotLocked=!!tools.isBusy?.();
   // An unrelated refresh must not replace a focused checkbox or discard
@@ -590,6 +781,7 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
    syncRotationSelection();
    return;
   }
+  manualChanged=false;
   $('cwb-rotation-items').replaceChildren(...rotEntries.map(item=>{
    const o=document.createElement('option');
    o.value=item.id;
@@ -615,7 +807,7 @@ export function installFeaturePanel(host,s,initial,send,busy,tools){
    cb.disabled=rotLocked||item.pending;
    cb.onchange=()=>{
     const opt=$('cwb-rotation-items').options[index];
-    if(opt&&!opt.disabled)opt.selected=cb.checked;
+    if(opt&&!opt.disabled){opt.selected=cb.checked;manualChanged=true;}
     syncRotationSelection();
    };
    const nameEl=document.createElement('span');

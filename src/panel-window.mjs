@@ -184,13 +184,21 @@ export function installPanelWindow(host,shadow,dialog){
  .cwb-saved-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;flex-wrap:wrap}
  .cwb-saved-head .cwb-group-label{margin:0 0 0 4px}
  #cwb-saved-manage-toggle{min-height:26px;padding:0 10px;font-size:12px}
- .cwb-saved-toolbar{margin:0 0 8px}
- #cwb-saved-search{width:100%}
+ .cwb-saved-toolbar{display:grid;grid-template-columns:minmax(0,36%) minmax(0,1fr);gap:8px;margin:0 0 8px}
+ #cwb-saved-search,#cwb-saved-scope{width:100%;text-overflow:ellipsis}
  .cwb-saved-manage-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:0 0 10px;padding:8px 10px;border:1px solid var(--cwb-hairline);border-radius:10px;background:var(--cwb-surface)}
  #cwb-saved-manage-status{font-size:12px;font-weight:600;color:var(--cwb-muted)}
  .cwb-saved-manage-actions{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
  .cwb-saved-manage-actions button{min-height:26px;padding:0 10px;font-size:12px}
+ .cwb-group-tools{width:100%;border-top:1px solid var(--cwb-hairline);padding-top:8px}
+ .cwb-group-tools>div{display:flex}
+ #cwb-group-target,#cwb-group-name{flex:1 1 110px;min-width:0;width:100%;text-overflow:ellipsis}
+ #cwb-choice-message{overflow-wrap:anywhere}
  .cwb-saved-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+ .cwb-saved-tile{position:relative;display:grid;grid-template-columns:minmax(0,1fr)}
+ .cwb-favorite{position:absolute;right:6px;top:6px;width:26px;height:26px;min-height:26px;padding:0;border:1px solid rgba(255,255,255,.32);border-radius:50%;background:rgba(15,18,28,.62);color:white}
+ .cwb-favorite:not(:disabled):hover{background:rgba(15,18,28,.86)}
+ .cwb-favorite[aria-pressed="true"] svg{color:#ffcf55;fill:currentColor}
  .cwb-saved-empty{grid-column:1/-1;margin:0;padding:16px 10px;text-align:center;font-size:12px;color:var(--cwb-muted);border:1px dashed var(--cwb-border);border-radius:10px}
  .cwb-saved-card{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;padding:0;min-height:0;border:1.5px solid var(--cwb-hairline);border-radius:10px;background:var(--cwb-surface);overflow:hidden;text-align:left;white-space:normal}
  .cwb-saved-card:hover:not(:disabled){border-color:var(--cwb-border);background:var(--cwb-surface)}
@@ -294,6 +302,9 @@ export function installPanelWindow(host,shadow,dialog){
   .cwb-tier-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
  }
  @container cwb-panel (max-width:400px){
+  .cwb-rot-head{flex-wrap:wrap}
+  .cwb-rot-head .cwb-row-meta{flex:1 1 120px}
+  .cwb-rot-actions{flex:0 1 auto}
   .cwb-library-grid,.cwb-saved-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}
   .cwb-setting-row,.cwb-group-footer{flex-direction:column;align-items:stretch;gap:8px}
   .cwb-row-meta{min-width:0;flex:0 0 auto}

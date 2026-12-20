@@ -170,7 +170,9 @@ All everyday settings are saved directly in the panel without editing JSON files
 | **Native code/embed surfaces** | **适配与管理** (*Adaptation & Management*): preserve native backgrounds for code/terminal or embedded pages, or click **执行扫描** (*Run Scan*, **Ctrl+Alt+Shift+W**) |
 | **Scene author options** | **特效与联动 → 当前壁纸的作者属性** (*Author Properties*): configure per-wallpaper toggles, sliders, and colors |
 | **Parallax & cursor FX** | Enable parallax in **外观与遮罩**, and click ripples / cursor trails in **特效与联动** (*Effects & Media*) |
-| **Wallpaper rotation** | **特效与联动 → 壁纸轮播** (*Rotation*): set interval, order, checkbox playlist, and batch-approve pending live wallpapers |
+| **Adaptive performance** | Opt in under **Quality & Playback**. Fast scrolling reduces decorative effects. Sustained GPU load temporarily lowers rendering and spectrum delivery limits without changing saved goals or the capture rate. FPS counts renderer submissions. Actual display rates may differ. |
+| **Favorites, recent and groups** | Filter **My Wallpapers** by favorites, recent use or group. Batch management lets you create and rename groups or edit their members. Deleting groups keeps your wallpapers. Only successful manual selections update recent use. |
+| **Wallpaper rotation** | In **Effects & Media → Rotation**, choose a manual list or group, set the interval and order, and approve pending live wallpapers in batches. A group needs two playable wallpapers. Deleting the active group stops rotation. |
 | **System media & spectrum** | **特效与联动 → 系统音乐联动** (*System Media*): enable track display and WebGL spectrum updates (10 / 20 / 30 / 60 / 90 / 120 Hz, default 30) |
 | **Presets & cache cleanup** | **适配与管理**: save or import/export appearance presets as JSON, clear switch/conversion caches, or run targeted delete / **清空全部** (*Clear All*) |
 | **Storage usage** | Under **适配与管理 → 存储管理**, select **查看占用** to compare file totals with sizes deduplicated by file identity. The read-only scan estimates reclaimable conversion cache and preserves all installed versions. |
