@@ -41,8 +41,8 @@ export function normalizeLibrary(settings){
   catch{settings.reading=sanitizeReading();}
  }
  settings.visual=sanitizeVisual(settings.visual);settings.presets??=[];settings.hiddenWallpaperIds??=[];settings.rotation??={enabled:false,intervalSeconds:60,order:'sequential',ids:[]};
- settings.collections=normalizedCollections(settings);
- settings.rotation.groupId??=null;
+ // Older libraries acquire these fields on their first collection or rotation edit.
+ if(settings.collections!==undefined)settings.collections=normalizedCollections(settings);
  settings.rotation.ids??=[];
  settings.systemMedia??={enabled:false,audio:false};
  settings.systemMedia.audioFps=normalizeAudioFps(settings.systemMedia.audioFps);

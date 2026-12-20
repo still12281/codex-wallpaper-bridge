@@ -558,8 +558,8 @@
     },
     {
       "path": "src/wallpaper-actions.mjs",
-      "utf8Bytes": 66368,
-      "sha256": "5f50d34448ab72a2d180669633ec0950716e63269a51667ebf7edabda6b9a402"
+      "utf8Bytes": 66454,
+      "sha256": "736a80b8edd389cdd342bd3c1471547ea4cb437e81b4c0d2fc87472eef1e2714"
     },
     {
       "path": "src/wallpaper-engine-source.mjs",
@@ -838,8 +838,8 @@
     },
     {
       "path": "test/library-collections.test.mjs",
-      "utf8Bytes": 8939,
-      "sha256": "c180815adffb4d2e55878a75e8ddc087ca5a12cb75c592ea52e21c0f037f2602"
+      "utf8Bytes": 9486,
+      "sha256": "4d6a126f98180283f33ec2484b56296379a565b929a5727a0f90446c8ed81aec"
     },
     {
       "path": "test/library-model.test.mjs",

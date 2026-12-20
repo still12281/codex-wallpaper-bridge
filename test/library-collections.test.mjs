@@ -30,11 +30,24 @@ async function fixture(){
  return {root,s,calls,fail,send,edit,configure,saved};
 }
 
+test('opening a legacy library preserves its shape until an explicit edit',async()=>{
+ const {s,edit,configure,saved}=await fixture();
+ delete s.collections;delete s.rotation.groupId;
+ const original=structuredClone(s);
+ normalizeLibrary(s);
+ assert.deepEqual(s,original);
+ await edit('favorite',{favorite:true,ids:['a']});
+ assert.deepEqual((await saved()).collections.favorites,['a']);
+ assert(!Object.hasOwn((await saved()).rotation,'groupId'));
+ await configure(null,['a','b']);
+ assert.equal((await saved()).rotation.groupId,null);
+});
+
 test('collections accept legacy libraries and canonicalize renderer aliases',()=>{
  const s={library:[{id:'one',workshopId:'1'},{id:'two',workshopId:'1'}],collections:null};
  normalizeLibrary(s);
  assert.deepEqual(s.collections,{favorites:[],recent:[],groups:[]});
- assert.equal(s.rotation.groupId,null);
+ assert.equal(s.rotation.groupId,undefined);
  s.collections={favorites:['two','one',null],recent:null,groups:[null,{id:'g',name:'Test',ids:['two','one','expired']}]};
  normalizeLibrary(s);
  assert.deepEqual(s.collections,{favorites:['one'],recent:[],groups:[{id:'g',name:'Test',ids:['one','expired']}]});
