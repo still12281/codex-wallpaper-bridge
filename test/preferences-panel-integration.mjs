@@ -61,6 +61,13 @@ try{
  await until(()=>ui('return !!$("cwb-reading-auto")&&!!window.__cwbReading'));
  await ui('window.fixtureScene=window.__codexWallpaperBridge;$("toggle").click();return true');
  await until(()=>ui('return s.querySelector("dialog").open'));
+ await click('cwb-tab-playback');
+ assert.equal(await ui('return $("cwb-adaptive").checked'),false);
+ for(const value of [true,false]){
+  await click('cwb-adaptive');await idle();
+  assert.equal((await saved()).adaptivePlayback,value);
+  assert(await ui('return h.__cwbAdaptive===$("cwb-adaptive").checked&&window.fixtureScene===window.__codexWallpaperBridge'));
+ }
  await click('cwb-tab-appearance');
  assert(await ui('return $("cwb-reading-off").getAttribute("aria-pressed")==="true"&&$("cwb-reading-details").hidden'));
  await click('cwb-reading-auto');
@@ -169,7 +176,7 @@ try{
  await click('cwb-health-check');
  assert(await ui('return $("cwb-health-details").hidden'));
  assert.equal(errors,'');
- console.log(JSON.stringify({kind:'isolated-preferences-panel',reading:true,scopes:true,health:true}));
+ console.log(JSON.stringify({kind:'isolated-preferences-panel',reading:true,scopes:true,health:true,adaptive:true}));
 }finally{
  if(c){await c.call('Browser.close').catch(()=>{});c.close();}
  if(host?.exitCode===null)host.kill();

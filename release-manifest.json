@@ -357,6 +357,11 @@
       "sha256": "e5172286214482e539fab699da81247849cc94305e99cd9b848e999bb9270124"
     },
     {
+      "path": "src/adaptive-playback.mjs",
+      "utf8Bytes": 2453,
+      "sha256": "b077a91c55e812b30cf8a13e4667606295e67133223d04675720d5985646bada"
+    },
+    {
       "path": "src/appearance-model.mjs",
       "utf8Bytes": 6307,
       "sha256": "f0852d02c774b7161059b79ea8519c88338ae968b3d65300b4bec1368e30bd77"
@@ -423,8 +428,8 @@
     },
     {
       "path": "src/health-check.mjs",
-      "utf8Bytes": 16298,
-      "sha256": "a1b3d0ae067db90a81e96606e97b60913246b56d43421444a9dccc5b25baa2ed"
+      "utf8Bytes": 16395,
+      "sha256": "ddb3350d0500e767b57ceaa8adb3a2c9ee317de2761700b84fb949d27d6a2b13"
     },
     {
       "path": "src/import-jobs.mjs",
@@ -453,8 +458,8 @@
     },
     {
       "path": "src/media-power.mjs",
-      "utf8Bytes": 11321,
-      "sha256": "736d0131b606c8990b6f45443d061ccbc21c28fc5b6288f33beb2fd53e198338"
+      "utf8Bytes": 12724,
+      "sha256": "07ecaa9405b27d040edf7de2713040ca20e0ca11a5b103643cb3effc4b6b0d41"
     },
     {
       "path": "src/media-preflight.mjs",
@@ -478,8 +483,8 @@
     },
     {
       "path": "src/playback-metrics.mjs",
-      "utf8Bytes": 2353,
-      "sha256": "235cc44074c49ac7bd16a59bbd3eec1bc7c1cde3f385e99b5deab2038bd57dc1"
+      "utf8Bytes": 2718,
+      "sha256": "5cfd31874e01f12d0034e6b608d94acee0ee1c4ce954f28f4857380d3e647a89"
     },
     {
       "path": "src/realtime-h264.mjs",
@@ -538,18 +543,18 @@
     },
     {
       "path": "src/upstream-adapters.mjs",
-      "utf8Bytes": 7545,
-      "sha256": "b4a6d1dbbd990526dfb6c7ff58170ccae95ee70aad3403e6621bd50f9704861c"
+      "utf8Bytes": 7598,
+      "sha256": "1a8032e40b2d909590c48e30a63923274d5b7de9dca61c02a5a4909168cf0576"
     },
     {
       "path": "src/video-cdp-host.mjs",
-      "utf8Bytes": 66739,
-      "sha256": "3aaf36892132c6b08443272548e2b00572e2e573b8368b6f043cc55d685c737b"
+      "utf8Bytes": 67494,
+      "sha256": "fd7ea6a485aa9ef6c9292a701452e0987b7ac09ce187fdbcc0fe98fc8aaddb58"
     },
     {
       "path": "src/wallpaper-actions.mjs",
-      "utf8Bytes": 64065,
-      "sha256": "a1d1f05d335be53e9f788018956c30a9b6414aaf4b28e6c432592bbb534d93d6"
+      "utf8Bytes": 64418,
+      "sha256": "d53336052a63804cb227d6016c4a96e7d53b80e9326e36bb7af9c596163534ae"
     },
     {
       "path": "src/wallpaper-engine-source.mjs",
@@ -558,8 +563,8 @@
     },
     {
       "path": "src/wallpaper-panel.mjs",
-      "utf8Bytes": 66271,
-      "sha256": "b5434f9342500a2740b1a9d89ba26d04ec29b6d8e13606f4f86e04e739b5462e"
+      "utf8Bytes": 67081,
+      "sha256": "e4f3c4999e0e600fa84ddd5765b6553a32f8fda9b087cf33057846c5af33c732"
     },
     {
       "path": "src/wallpaper-pointer.mjs",
@@ -588,8 +593,8 @@
     },
     {
       "path": "src/webwallgl-player.mjs",
-      "utf8Bytes": 28389,
-      "sha256": "86aa1ddc0f584845e162fd1a3017e74f9b96ff0aa0591367502930b6cce59816"
+      "utf8Bytes": 28597,
+      "sha256": "b960c693c5e6252f09e72ff220d638ba952f5a06930adea7a66eb9259de02060"
     },
     {
       "path": "src/webwallgl-runtime.mjs",
@@ -605,6 +610,11 @@
       "path": "test/activate-client.test.mjs",
       "utf8Bytes": 5199,
       "sha256": "607ea286c6ecb97b493445e81816f75c9ec2d842277cf13bff967b4e2e08a435"
+    },
+    {
+      "path": "test/adaptive-playback.test.mjs",
+      "utf8Bytes": 4457,
+      "sha256": "80b128566816172e82d53d0e65661d41c7448da7e42e89e4e0630601738e8b0a"
     },
     {
       "path": "test/appearance.test.mjs",
@@ -843,8 +853,8 @@
     },
     {
       "path": "test/media-power.test.mjs",
-      "utf8Bytes": 15493,
-      "sha256": "3a024337578210ed01cd27c1953fa4b327dac8c4ebbe8018ba0d7d28ed8ccf80"
+      "utf8Bytes": 16423,
+      "sha256": "5f58448e1a0b2fba9aada5675a351b2e0469661ba098d7fc909286ed8091be56"
     },
     {
       "path": "test/media-preparation.test.mjs",
@@ -873,8 +883,8 @@
     },
     {
       "path": "test/preferences-panel-integration.mjs",
-      "utf8Bytes": 12408,
-      "sha256": "3643547101515fffe037ebdeafea320ee006c510aa6d8b2892f30db1e4a8aa4d"
+      "utf8Bytes": 12788,
+      "sha256": "7155e0afc6f8699224e09dd198951c785c71eeedae71523f2b2458fbc440e711"
     },
     {
       "path": "test/preflight.test.mjs",

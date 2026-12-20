@@ -6,6 +6,21 @@ function fixture(){
  const power=createMediaPower({now:()=>time,debounceMs:0,sessions:()=>clients,send:async(c,kind,payload)=>calls.push({c,kind,payload}),start:async options=>{const state={spectrumFrames:0},payload={hasMedia:true,title:'fixture',position:0,audioAvailable:false,bands:[],sources:[],capabilities:{}};const backend={state,payload:()=>payload,stop:async()=>backend.stopped=true,options};starts.push(backend);return backend;}});
  return {power,calls,starts,clients,advance(ms){time+=ms;},payload(){return starts.at(-1).payload();}};
 }
+test('temporary spectrum limits keep capture running and leave the second renderer independent',async()=>{
+ const f=fixture(),first=f.clients[0],player={};
+ Object.assign(first.mediaActivity,{webgl:true,active:true});
+ first.webPlayer=player;first.adaptive={player,audioLimit:20};
+ const second={mediaActivity:{...first.mediaActivity,renderer:'b'}};
+ f.clients.push(second);
+ await f.power.configure({enabled:true,audio:true,audioFps:60});
+ const backend=f.starts[0];f.payload().audioAvailable=true;
+ const count=client=>f.calls.filter(x=>x.c===client&&x.kind==='spectrum').length;
+ for(let i=0;i<10;i++){backend.state.spectrumFrames++;await f.power.tick();f.advance(10);}
+ assert.equal(count(first),2);assert.equal(count(second),10);
+ first.adaptive=null;backend.state.spectrumFrames++;await f.power.tick();
+ assert.equal(count(first),3);assert.equal(count(second),11);assert.equal(f.starts.length,1);
+ await f.power.stop();
+});
 test('manual restart reconnects audio at the saved rate only when media is enabled',async()=>{
  const f=fixture();Object.assign(f.clients[0].mediaActivity,{webgl:true,active:true});
  await f.power.restart();assert.equal(f.starts.length,0);

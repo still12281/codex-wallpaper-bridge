@@ -194,7 +194,10 @@ export async function mountWebWallGL(c,entry,{dataRoot,config,probe=false,isCurr
   player.startup=startup;if(probe)return player;
   if(reuse){
    const requests=await evaluate('Array.from(__cwbWebGL.requests,([id,{name}])=>({id,name}))');
-   assertCurrent();adopted=true;startup.reusedScene=true;
+   assertCurrent();
+   // A previous host may have left a temporary performance cap in this live scene.
+   if(sample?.configuredFps&&sample.configuredFps!==(entry.limits?.fps||24))await player.setFps(entry.limits?.fps||24);
+   adopted=true;startup.reusedScene=true;
    for(const request of requests)if(typeof request.name==='string')handleRequest(request);
    return player;
   }

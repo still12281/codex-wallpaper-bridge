@@ -8,11 +8,11 @@ export async function upstreamRuntime(){
 
 function fxAdapterSource(source){
  return 'function(config,suspended){'+
-  'if(window.__cwbFx?.version===3){window.__cwbFx.update(config,suspended);return;}window.__cwbFx?.dispose();'+
+  'if(window.__cwbFx?.version===4){window.__cwbFx.update(config,suspended);return;}window.__cwbFx?.dispose();'+
   'let selection=config;const weNow=()=>performance.now(),weClampTo=(value,min,max,fallback)=>Number.isFinite(Number(value))?Math.max(min,Math.min(max,Number(value))):fallback;'+
   source+'\n'+String.raw`
   const draw=fxFrame,perf=fxPerfUpdate;
-  const framePeriod=1000/30;
+  let framePeriod=1000/30;
   let drawTimer=0;
   const cancelDrawTimer=()=>{clearTimeout(drawTimer);drawTimer=0;};
   // The effect is decorative. Give it a separate paint budget even on a
@@ -45,7 +45,7 @@ function fxAdapterSource(source){
    }
    if(!fxOn){fxOn=true;fxBind();}
   }
-  window.__cwbFx={version:3,update,dispose(){cancelDrawTimer();disposeFxLayer();delete window.__cwbFx;}};
+  window.__cwbFx={version:4,update,setScrolling(active){framePeriod=1000/(active?12:30);},dispose(){cancelDrawTimer();disposeFxLayer();delete window.__cwbFx;}};
   update(config,suspended);
  }`;
 }

@@ -176,7 +176,7 @@ function playback(entry,targets){
  const samples=[...new Set(fps.map(n=>n.toFixed(1)))];
  const actual=cap+'，'+(entry.mode==='webwallgl'?'GPU 渲染':entry.mode==='realtime'?'画布更新':'视频解码');
  const detail=actual+(samples.length?' '+samples.slice(0,4).join(' / ')+(samples.length>4?' …':'')+' FPS':'待采样')+'。';
- if(active.some(t=>rate(t.playback?.configuredFps)&&rate(configured)&&t.playback.configuredFps!==configured))return warning(detail+'窗口上限与设置不一致。','reload');
+ if(active.some(t=>rate(t.playback?.configuredFps)&&rate(configured)&&t.playback.configuredFps!==configured&&!(t.playback.adaptive?.goal===configured&&t.playback.adaptive.limit===t.playback.configuredFps)))return warning(detail+'窗口上限与设置不一致。','reload');
  if(fps.includes(0))return warning(detail+'有窗口本次没有新帧，请复查。','reload');
  return fps.length===active.length?ok(detail):info(detail);
 }

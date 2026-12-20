@@ -238,6 +238,11 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    });
   }
   if(['wallpaper-repair','audio-reconnect','surface-rescan'].includes(req.action)&&req.selectedId!==undefined&&req.selectedId!==settings.selectedId)throw Error('当前壁纸已切换，请重新检查。');
+  if(req.action==='adaptive-playback'){
+   if(typeof req.enabled!=='boolean')throw Error('自动调节选项无效。');
+   const result=await commitSettings({adaptivePlayback:req.enabled},()=>services.resetAdaptive?.());
+   return {...result,message:req.enabled?'已开启自适应性能。':'已关闭自适应性能，使用原播放目标。'};
+  }
   if(req.action==='audio-reconnect'){
    if(!services.reconnectAudio||settings.enabled===false||!currentMedia().audio)throw Error('当前未启用系统频谱。');
    await services.reconnectAudio(c);
