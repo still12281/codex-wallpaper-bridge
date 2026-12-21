@@ -1,4 +1,5 @@
 import {execFile} from 'node:child_process';
+import {realpath} from 'node:fs/promises';
 import {promisify} from 'node:util';
 import path from 'node:path';
 import {findFFmpeg} from './runtime-paths.mjs';
@@ -32,12 +33,21 @@ export async function prepareRelocation(root,settings,entry,media,options){
  const same=value=>typeof value==='string'&&path.isAbsolute(value)&&path.relative(old,value)==='';
  const next={...entry,sourcePath:media.file};
  if(!entry.sourceKey||entry.sourceKey===projectKey(old))next.sourceKey=media.sourceKey;
- if(settings.library.some(other=>other!==entry&&other.sourceKey===media.sourceKey&&other.contentHash!==entry.contentHash))throw Error('这个位置已被另一张壁纸使用，请将原文件放在单独的位置后重新定位。');
+ for(const other of settings.library){
+  if(other===entry||other.contentHash===entry.contentHash)continue;
+  if(other.sourceKey===media.sourceKey)throw Error('这个位置已被另一张壁纸使用，请将原文件放在单独的位置后重新定位。');
+  for(const candidate of [other.sourcePath,other.file]){
+   if(typeof candidate!=='string'||!path.isAbsolute(candidate))continue;
+   try{if(projectKey(await realpath(candidate))===media.sourceKey)throw Error('这个位置已被另一张壁纸使用，请将原文件放在单独的位置后重新定位。');}
+   catch(error){if(error.message.includes('另一张壁纸'))throw error;}
+  }
+ }
  for(const field of ['file','sourceFile','staticFile'])if(same(entry[field]))next[field]=media.file;
  if(same(entry.customDisplay?.file))next.customDisplay={...entry.customDisplay,file:media.file};
  const authorize=()=>resolveAuthorizedMedia(root,{library:[next]},media.file);
  const before=await authorize();
- const relative=path.relative(root,before.path);
+ const realRoot=await realpath(root);
+ const relative=path.relative(realRoot,before.path);
  if(/^(media|staging)[\\/]/i.test(relative))throw Error('请选择应用管理目录以外的原文件。');
  if(await hashMedia(before.path,options)!==entry.contentHash)throw Error('所选文件内容与原文件不一致，请选择同一份文件。');
  await probeMedia(before.path,options);

@@ -428,8 +428,8 @@
     },
     {
       "path": "src/health-check.mjs",
-      "utf8Bytes": 16395,
-      "sha256": "ddb3350d0500e767b57ceaa8adb3a2c9ee317de2761700b84fb949d27d6a2b13"
+      "utf8Bytes": 16688,
+      "sha256": "c62d6779ac881b7227319cf281fd1a9a65729b57d5ce818a7934048bf3634a17"
     },
     {
       "path": "src/import-jobs.mjs",
@@ -473,8 +473,8 @@
     },
     {
       "path": "src/media-relocation.mjs",
-      "utf8Bytes": 3935,
-      "sha256": "b1f02f8545cc4db3a32b1b17bee27cacca65824d4248767361e1ab5b8f45f542"
+      "utf8Bytes": 4436,
+      "sha256": "a591c3971c05ce05ae2a4dfcaf2beb9809e9d61ea2923f53c1093dda9d1a29bb"
     },
     {
       "path": "src/media-store.mjs",
@@ -533,13 +533,13 @@
     },
     {
       "path": "src/storage-inventory.mjs",
-      "utf8Bytes": 7290,
-      "sha256": "afd7a64961d0f89eb2b1b32460d52b75eb1fe316b1f8c7a76fcd8abbdac51737"
+      "utf8Bytes": 7537,
+      "sha256": "ea80ec3d5557e46d754dce15e5c9a28c9f849864e5ae27c33544f8454ea695b2"
     },
     {
       "path": "src/storage-paths.mjs",
-      "utf8Bytes": 553,
-      "sha256": "d3ed5eec8be56adab6eca028bcd4c916cca298d943ad2c25e4f61a7e05a0c268"
+      "utf8Bytes": 1306,
+      "sha256": "b6707c292bec176d65e9f85f0a33b406b417c8ba7c63da7d602c6432cfef0862"
     },
     {
       "path": "src/system-media.mjs",
@@ -1078,8 +1078,8 @@
     },
     {
       "path": "test/wallpaper-recovery.test.mjs",
-      "utf8Bytes": 11077,
-      "sha256": "1f4fbe7f38ad84744bb133d81a16f90c862fb3cae936a64a967567f9cac63638"
+      "utf8Bytes": 11424,
+      "sha256": "b5c41b3f5d68d40de3abad31ab8a1dfb4e4bf15d7a50fbefcff069792ffa1c11"
     },
     {
       "path": "test/webwallgl-integration.mjs",

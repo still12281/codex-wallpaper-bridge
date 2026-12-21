@@ -191,3 +191,11 @@ test('a missing managed playback file is regenerated from a verified original',a
  assert.equal(saved.selectedId,null);
  await resolveAuthorizedMedia(f.root,saved,next.file);
 });
+
+test('relocation rejects managed media targets even when the data root uses a Windows short path',async()=>{
+ const f=await fixture();await f.add(false);await f.move();
+ const managed=path.join(f.root,'media','inside.png');
+ await writeFile(managed,png);
+ f.state.file=managed;
+ await assert.rejects(f.relocate(),/应用管理目录以外/);
+});

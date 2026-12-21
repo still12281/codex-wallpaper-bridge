@@ -1,10 +1,10 @@
-import {lstat,readFile,realpath} from 'node:fs/promises';
+import {readFile,realpath} from 'node:fs/promises';
 import path from 'node:path';
 import {newerVersion} from './bridge-update.mjs';
 import {effectiveMediaSettings,selectedEntry} from './display-tiers.mjs';
 import {wallpaperRenderKey} from './library-model.mjs';
 import {isUncPath,resolveAuthorizedMedia} from './media-file-source.mjs';
-import {libraryReferenceFields,within} from './storage-paths.mjs';
+import {assertPhysicalPath,libraryReferenceFields,within} from './storage-paths.mjs';
 
 // Only fixed messages, validated versions, counts and rates cross the panel
 // boundary. In particular, never forward an exception or a renderer sample.
@@ -16,12 +16,12 @@ const versionNumber=value=>typeof value==='string'&&/^(0|[1-9]\d{0,4})\.(0|[1-9]
 const rate=value=>Number.isFinite(value)&&value>=0&&value<=1000;
 const missing=e=>['ENOENT','ENOTDIR','CWB_MEDIA_MISSING'].includes(e.code);
 async function localFile(file){
- const stat=await lstat(file);
- if(!stat.isFile()||!stat.size||path.relative(file,await realpath(file)))throw Error();
- return stat;
+ const {info,realPath}=await assertPhysicalPath(file,{bigint:true});
+ if(!info.isFile()||!info.size)throw Error();
+ return {stat:info,realPath};
 }
 async function record(file){
- if((await localFile(file)).size>65536)throw Error();
+ if((await localFile(file)).stat.size>65536n)throw Error();
  return (await readFile(file,'utf8')).trim();
 }
 async function startup(root,{version,codeRoot}){
@@ -29,11 +29,13 @@ async function startup(root,{version,codeRoot}){
  try{
   const script=await record(path.join(root,'launch-script.txt'));
   if(!path.isAbsolute(script)||isUncPath(script)||path.basename(script)!=='Start-CodexWallpaper.ps1')throw Error();
-  const target=path.dirname(path.dirname(script));
-  const matches=codeRoot&&path.relative(path.join(target,'src'),codeRoot)==='';
-  if(path.relative(path.join(target,'windows','Start-CodexWallpaper.ps1'),script)||
-     (!matches&&!within(path.join(root,'versions'),target)))throw Error();
-  await localFile(script);
+  const {realPath:realScript}=await localFile(script);
+  const target=path.dirname(path.dirname(realScript));
+  const realRoot=await realpath(root);
+  const realCodeRoot=codeRoot?await realpath(codeRoot).catch(async()=>path.join(await realpath(path.dirname(codeRoot)),path.basename(codeRoot))).catch(()=>codeRoot):codeRoot;
+  const matches=realCodeRoot&&path.relative(path.join(target,'src'),realCodeRoot)==='';
+  if(path.relative(path.join(target,'windows','Start-CodexWallpaper.ps1'),realScript)||
+     (!matches&&!within(path.join(realRoot,'versions'),target)))throw Error();
   const next=JSON.parse(await record(path.join(target,'package.json'))).version;
   if(!versionNumber(next))throw Error();
   if(!versionNumber(version)||!codeRoot)return info(running+'，启动入口版本 '+next+'。');

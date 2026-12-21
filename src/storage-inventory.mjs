@@ -4,7 +4,7 @@ import path from 'node:path';
 import {setImmediate} from 'node:timers/promises';
 import {isConversionCacheFile} from './conversion-cache.mjs';
 import {isUncPath} from './media-file-source.mjs';
-import {within,libraryReferenceFields} from './storage-paths.mjs';
+import {within,libraryReferenceFields,assertPhysicalPath} from './storage-paths.mjs';
 
 // Only these data directories are in scope. Never walk a project, browser
 // profile or path supplied by a library record. The order also breaks ties
@@ -25,8 +25,10 @@ function classify(folder,name,depth){
 
 // Include custom display tiers and saved originals, even for hidden entries.
 // Only cache names can become candidates, so retain no external path strings.
-async function references(root,settings){
- const names=new Set(),staging=path.join(root,'staging');
+async function references(root,settings,realRoot){
+ const names=new Set(),staging=path.join(root,'staging'),realStaging=realRoot?path.join(realRoot,'staging'):null;
+ const insideRoot=file=>within(root,file)||(realRoot&&within(realRoot,file));
+ const coversStaging=file=>within(file,staging)||(realStaging&&within(file,realStaging));
  const library=settings?.library;
  if(!Array.isArray(library)||library.length>3000)throw Error('Invalid library');
  const length=library.length;
@@ -47,8 +49,8 @@ async function references(root,settings){
     if(isConversionCacheFile(name))names.add(name);
     if(isUncPath(value)){external=true;continue;}
     const file=path.resolve(root,value);
-    if(!within(root,file))external=true;
-    if(key==='projectRoot'&&within(file,staging))protectedDirectory=true;
+    if(!insideRoot(file))external=true;
+    if(key==='projectRoot'&&coversStaging(file))protectedDirectory=true;
    }
   }
   if(external)externalCount++;
@@ -58,9 +60,9 @@ async function references(root,settings){
 }
 
 async function checkDirectory(directory){
- const info=await fs.lstat(directory,statOptions);
- if(!info.isDirectory()||info.isSymbolicLink()||!info.ino||path.relative(directory,await fs.realpath(directory)))throw Error('Unsafe directory');
- return info;
+ const {info,realPath}=await assertPhysicalPath(directory,statOptions);
+ if(!info.isDirectory()||!info.ino)throw Error('Unsafe directory');
+ return Object.assign(info,{realPath});
 }
 
 // Read-only open detects exclusive sharing violations on Windows. Compare
@@ -141,7 +143,7 @@ export async function inspectStorage(root,settings){
  try{
   if(!path.isAbsolute(root)||isUncPath(root)||path.resolve(root)===path.parse(root).root)throw Error('Invalid data directory');
   root=path.resolve(root);
-  const base=await checkDirectory(root),initial=await references(root,settings);
+  const base=await checkDirectory(root),initial=await references(root,settings,base.realPath);
   report.externalCount=initial.externalCount;
   for(const folder of directories)await walk(folder,path.join(root,folder),0);
   if(report.incomplete||!candidates.length)return report;
@@ -154,7 +156,7 @@ export async function inspectStorage(root,settings){
   }
   if(report.incomplete)return report;
   if(!sameFile(base,await checkDirectory(root))||!sameFile(staging,await checkDirectory(directory)))throw Error('Changed root');
-  const current=await references(root,settings);
+  const current=await references(root,settings,base.realPath);
   for(const {name,info} of candidates){
    if(initial.protects(name)||current.protects(name))continue;
    report.candidateCount++;report.reclaimableBytes+=Number(info.size);
