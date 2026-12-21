@@ -3,8 +3,37 @@ $ErrorActionPreference='Stop'
 function Assert-Policy($Condition,[string]$Message){if(-not $Condition){throw $Message}}
 Set-WallpaperTrustedPackageRoots @([pscustomobject]@{PackageFamilyName='OpenAI.Codex_2p2nqsd0c76g0';SignatureKind='Store';PackageRoot='C:\Program Files\WindowsApps\OpenAI.Codex_1.0.0.0_x64__2p2nqsd0c76g0'})
 & {
-  function Get-DreamSkinRegisteredCodexInstalls { @([pscustomobject]@{PackageFamilyName='OpenAI.Codex_other';SignatureKind='Store'},[pscustomobject]@{PackageFamilyName='OpenAI.Codex_2p2nqsd0c76g0';SignatureKind='Store'}) }
+  function Get-WallpaperCodexInstalls { @([pscustomobject]@{PackageFamilyName='OpenAI.Codex_other';SignatureKind='Store'},[pscustomobject]@{PackageFamilyName='OpenAI.Codex_2p2nqsd0c76g0';SignatureKind='Store'}) }
   Assert-Policy ((Get-WallpaperRegisteredCodex).PackageFamilyName -ceq 'OpenAI.Codex_2p2nqsd0c76g0') 'Another Store publisher could replace the official package'
+}
+& {
+  . (Join-Path $PSScriptRoot '../vendor/codex-dynamic-skin/scripts/common-windows.ps1')
+  $official=[pscustomobject]@{Name='OpenAI.Codex';InstallLocation='C:\Fixture';PackageFullName='OpenAI.Codex_fixture';PackageFamilyName='OpenAI.Codex_2p2nqsd0c76g0';SignatureKind='Store';IsDevelopmentMode=$false;Version=[version]'26.1.0.0'}
+  $main=[pscustomobject]@{Id='App';Executable='app/ChatGPT.exe'}
+  $secondary=[pscustomobject]@{Id='Skydive';Executable='app\ChatGPT.exe'}
+  $entries=@($secondary,$main)
+  function Get-AppxPackage {param($Name) $official}
+  function Get-AppxPackageManifest {param($Package) @{Package=@{Applications=@{Application=$entries}}}}
+  function Test-Path {param($LiteralPath) $LiteralPath -eq 'C:\Fixture\app\ChatGPT.exe'}
+  foreach($case in @(@($secondary,$main),@($main,$secondary),@($main))){
+    $entries=$case
+    $install=Get-WallpaperRegisteredCodex
+    Assert-Policy ($install.AppUserModelId -ceq 'OpenAI.Codex_2p2nqsd0c76g0!App') 'Wrong Codex activation ID'
+    Assert-Policy ($entries.Count -eq $case.Count) 'The package manifest must stay intact'
+  }
+  foreach($case in @(@($secondary),@($main,$main),@($secondary,@{Id='App';Executable='other/ChatGPT.exe'}))){
+    $entries=$case
+    Assert-Policy (@(Get-WallpaperCodexInstalls).Count -eq 0) 'An ambiguous or invalid main entry must be rejected'
+  }
+  $entries=@($secondary,$main)
+  $official.IsDevelopmentMode=$true
+  Assert-Policy (@(Get-WallpaperCodexInstalls).Count -eq 0) 'Development package accepted'
+  $official.IsDevelopmentMode=$false
+  $official.SignatureKind='Enterprise'
+  Assert-Policy (@(Get-WallpaperCodexInstalls).Count -eq 0) 'Non-Store package accepted'
+  $official.SignatureKind='Store'
+  $official.PackageFamilyName='OpenAI.Codex_other'
+  Assert-Policy (@(Get-WallpaperCodexInstalls).Count -eq 0) 'Different publisher accepted'
 }
 function Client($Version,$Id,$Session=1,$Command=''){
   [pscustomobject]@{Name='ChatGPT.exe';ExecutablePath="C:\Program Files\WindowsApps\OpenAI.Codex_${Version}_x64__2p2nqsd0c76g0\app\ChatGPT.exe";ProcessId=$Id;SessionId=$Session;CommandLine=$Command}

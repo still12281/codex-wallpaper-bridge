@@ -10,7 +10,7 @@ foreach($file in @('Start-CodexWallpaper.ps1','LaunchPolicy.ps1','StartupHealth.
 # persists through the bounded drain, then vanishes just as catch runs.
 $common=@'
 $script:fixtureRead=0
-function Get-DreamSkinRegisteredCodexInstalls {
+function Get-WallpaperCodexInstalls {
   [IO.File]::AppendAllText(($env:CWB_FIXTURE_MARKER+'.packages'),'read'+[char]10)
   [pscustomobject]@{PackageFamilyName='OpenAI.Codex_2p2nqsd0c76g0';SignatureKind='Store';Version='26.1.1.1';PackageFullName='fixture';PackageRoot='C:\Program Files\WindowsApps\OpenAI.Codex_26.1.1.1_x64__2p2nqsd0c76g0';Executable='C:\Program Files\WindowsApps\OpenAI.Codex_26.1.1.1_x64__2p2nqsd0c76g0\app\ChatGPT.exe';AppUserModelId='fixture!App'}
 }

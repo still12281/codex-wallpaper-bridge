@@ -9,8 +9,24 @@ function Get-WallpaperTcpListeners([int]$Port) {
   @([CodexWallpaperBridge.TcpListeners]::Read($Port))
 }
 
+function Get-WallpaperCodexInstalls {
+  # App and Skydive can share ChatGPT.exe. Select the main activation ID
+  # before the upstream converter checks executable uniqueness and identity.
+  $packages=@(Get-AppxPackage -Name 'OpenAI.Codex' -ErrorAction Stop | Sort-Object Version -Descending)
+  foreach($package in $packages){
+    if($package.PackageFamilyName -cne 'OpenAI.Codex_2p2nqsd0c76g0' -or
+       $package.SignatureKind -ne 'Store' -or $package.IsDevelopmentMode){continue}
+    try{$manifest=Get-AppxPackageManifest -Package $package -ErrorAction Stop}
+    catch{continue}
+    $main=@($manifest.Package.Applications.Application | Where-Object {$_.Id -ceq 'App'})
+    if($main.Count -ne 1){continue}
+    $view=@{Package=@{Applications=@{Application=$main}}}
+    $install=ConvertTo-DreamSkinCodexInstall -Package $package -Manifest $view
+    if($null -ne $install){$install}
+  }
+}
 function Get-WallpaperRegisteredCodex {
-  $installed=@(Get-DreamSkinRegisteredCodexInstalls | Where-Object {$_.PackageFamilyName -ceq 'OpenAI.Codex_2p2nqsd0c76g0' -and $_.SignatureKind -eq 'Store'})
+  $installed=@(Get-WallpaperCodexInstalls | Where-Object {$_.PackageFamilyName -ceq 'OpenAI.Codex_2p2nqsd0c76g0' -and $_.SignatureKind -eq 'Store'})
   if(-not $installed.Count){throw 'The verified official OpenAI.Codex package is not installed for this user.'}
   return $installed[0]
 }
@@ -19,7 +35,7 @@ function Set-WallpaperTrustedPackageRoots([object[]]$Installs) {
 }
 function Get-WallpaperTrustedPackageRoots {
   if(-not (Get-Variable WallpaperTrustedPackageRoots -Scope Script -ErrorAction SilentlyContinue)){
-    if(Get-Command Get-DreamSkinRegisteredCodexInstalls -ErrorAction SilentlyContinue){Set-WallpaperTrustedPackageRoots @(Get-DreamSkinRegisteredCodexInstalls)}
+    if(Get-Command ConvertTo-DreamSkinCodexInstall -ErrorAction SilentlyContinue){Set-WallpaperTrustedPackageRoots @(Get-WallpaperCodexInstalls)}
     else{
       $packages=@(Get-AppxPackage -Name OpenAI.Codex -ErrorAction Stop | Where-Object {$_.PackageFamilyName -ceq 'OpenAI.Codex_2p2nqsd0c76g0' -and $_.SignatureKind -eq 'Store' -and -not $_.IsDevelopmentMode} | ForEach-Object {[pscustomobject]@{PackageRoot=$_.InstallLocation;PackageFamilyName=$_.PackageFamilyName;SignatureKind=$_.SignatureKind}})
       Set-WallpaperTrustedPackageRoots $packages
@@ -407,7 +423,7 @@ function Wait-WallpaperKnownRootEndpoint {
 }
 function Get-WallpaperVerifiedEndpointForAnyRegistered([string]$Root) {
   foreach($port in @(Get-WallpaperCdpProbePorts $Root)){
-    foreach($install in @(Get-DreamSkinRegisteredCodexInstalls|Where-Object {$_.PackageFamilyName -ceq 'OpenAI.Codex_2p2nqsd0c76g0' -and $_.SignatureKind -eq 'Store'})){
+    foreach($install in @(Get-WallpaperCodexInstalls|Where-Object {$_.PackageFamilyName -ceq 'OpenAI.Codex_2p2nqsd0c76g0' -and $_.SignatureKind -eq 'Store'})){
       $identity=Get-WallpaperVerifiedEndpoint -Port $port -Codex $install
       if($identity){return [pscustomobject]@{Identity=$identity;Codex=$install;Port=$port}}
     }

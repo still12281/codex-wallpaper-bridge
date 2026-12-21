@@ -828,8 +828,8 @@
     },
     {
       "path": "test/launch-policy.ps1",
-      "utf8Bytes": 7784,
-      "sha256": "66cedc52d816bf8f6335a9ddd41a091e4daefad66f1d454e82d46263dba21f92"
+      "utf8Bytes": 9611,
+      "sha256": "e9a2b3c3a880c07599b54a2a5749c4ebe1f520c791a4db71f9e54b2693830ef8"
     },
     {
       "path": "test/launcher-runtime.ps1",
@@ -993,8 +993,8 @@
     },
     {
       "path": "test/startup-shutdown.ps1",
-      "utf8Bytes": 8743,
-      "sha256": "0d32680204984cddb48e1cfd82b3fe4c2ef84285bb9c72de1021ec4dc5dc046b"
+      "utf8Bytes": 8733,
+      "sha256": "22c652c793f0626fef437f7538ce3fa6187ce0919e7d978f1316fb49a89b4d03"
     },
     {
       "path": "test/startup-support.ps1",
@@ -1063,8 +1063,8 @@
     },
     {
       "path": "test/update-runner.ps1",
-      "utf8Bytes": 7952,
-      "sha256": "ee6634ac2ffff236d5ab9b8f8f51d4d127fa0d37d1e0ffc494671ac84302878e"
+      "utf8Bytes": 7942,
+      "sha256": "d6e5ceb3b98696b623199c7156cc8f2f1eb160511878155f0985f01a6ba5f611"
     },
     {
       "path": "test/wallpaper-preferences.test.mjs",
@@ -1318,8 +1318,8 @@
     },
     {
       "path": "windows/LaunchPolicy.ps1",
-      "utf8Bytes": 26862,
-      "sha256": "1d31a9faabc1bbd6a341b2e0f1a6dcd904796e7d02a2ea4c6bee98a93b1be333"
+      "utf8Bytes": 27714,
+      "sha256": "19b302c0280f307a68326055cfa0a08c7ee5ff0bdbaa29722a2863f425593083"
     },
     {
       "path": "windows/LoginStartup.ps1",

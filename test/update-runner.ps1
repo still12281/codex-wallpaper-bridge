@@ -13,7 +13,7 @@ function Get-WinEvent {
   $record|Add-Member -MemberType ScriptMethod -Name ToXml -Value {return $env:CWB_UPDATE_XML}
   return $record
 }
-function Get-DreamSkinRegisteredCodexInstalls {
+function Get-WallpaperCodexInstalls {
   [pscustomobject]@{PackageFamilyName='OpenAI.Codex_2p2nqsd0c76g0';SignatureKind='Store';Version='26.2.2.2';PackageFullName='OpenAI.Codex_26.2.2.2_x64__2p2nqsd0c76g0';PackageRoot=(Split-Path -Parent (Split-Path -Parent $script:fixturePath));Executable=$script:fixturePath}
 }
 function Get-WallpaperVerifiedEndpointForAnyRegistered {
