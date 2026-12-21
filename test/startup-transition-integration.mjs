@@ -14,9 +14,9 @@ let chrome=process.env.CODEX_WALLPAPER_TEST_CHROME;
 for(const base of [process.env.ProgramFiles,process.env['ProgramFiles(x86)'],process.env.LOCALAPPDATA].filter(Boolean)){if(chrome)break;const file=path.join(base,'Google/Chrome/Application/chrome.exe');try{await access(file);chrome=file;}catch{}}
 if(!chrome)throw Error('Isolated Chrome fixture unavailable');
 const root=await mkdtemp(path.join(os.tmpdir(),'cwb-transition-')),data=path.join(root,'data');await mkdir(path.join(data,'media'),{recursive:true});
-await writeFile(path.join(data,'media/fixture.svg'),'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#123456"/></svg>');
-await writeFile(path.join(data,'media/replacement.svg'),'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#563412"/></svg>');
-const library=[{id:'generated-image',name:'Generated image',file:'media/fixture.svg',mime:'image/svg+xml'},{id:'replacement-image',name:'Replacement image',file:'media/replacement.svg',mime:'image/svg+xml'}];
+await writeFile(path.join(data,'media/fixture.png'),Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAUElEQVR42u3PQQkAAAgEsMtgFrPYP4oRfAuDFViq57UICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICFwWuQ/AiGQ3wtwAAAAASUVORK5CYII=','base64'));
+await writeFile(path.join(data,'media/replacement.png'),Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAUElEQVR42u3PQQkAAAgEsMtgFrPYP4oRfAuDFVim67UICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICFwWOZbAiKIydP0AAAAASUVORK5CYII=','base64'));
+const library=[{id:'generated-image',name:'Generated image',file:'media/fixture.png',mime:'image/png'},{id:'replacement-image',name:'Replacement image',file:'media/replacement.png',mime:'image/png'}];
 await writeFile(path.join(data,'settings.json'),JSON.stringify({library,selectedId:'generated-image',visual:{theme:'dark'},systemMedia:{enabled:false,audio:false}}));
 let holdNext=false,releaseBody;
 const head='<!doctype html><html><head><style>html,body{background:rgb(250,250,250);color:#111}@keyframes nativePulse{50%{opacity:.5}}[data-startup-logo]{animation:nativePulse 1s infinite}</style><script>window.__parserBackground=getComputedStyle(document.documentElement).backgroundColor</script>';

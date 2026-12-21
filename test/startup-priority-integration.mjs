@@ -21,10 +21,10 @@ for(const scenario of scenarioArg>=0?[process.argv[scenarioArg+1]]:process.argv.
  await writeFile(html,'<!doctype html><body><aside class="app-shell-left-panel"></aside><main data-app-shell-main-surface>Generated startup fixture</main></body>');
  await writeFile(blockerHtml,'<!doctype html><body>Generated paused auxiliary fixture</body>');
  const early=scenario==='early-shell',webgl=scenario==='webgl-exit';
- if(early){await mkdir(path.join(data,'media'));await writeFile(path.join(data,'media/fixture.svg'),'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#123456"/></svg>');}
+ if(early){await mkdir(path.join(data,'media'));await writeFile(path.join(data,'media/fixture.png'),Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAUElEQVR42u3PQQkAAAgEsMtgFrPYP4oRfAuDFViq57UICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICFwWuQ/AiGQ3wtwAAAAASUVORK5CYII=','base64'));}
  const project=path.join(root,'project');
  if(webgl){await mkdir(project);await writeFile(path.join(project,'project.json'),JSON.stringify({type:'scene',title:'Generated exit fixture',file:'scene.json'}));await writeFile(path.join(project,'scene.json'),JSON.stringify({camera:{center:'0 0 -1',eye:'0 0 0',up:'0 1 0'},general:{clearcolor:'0.2 0.4 0.6',orthogonalprojection:{width:640,height:360}},objects:[]}));}
- await writeFile(path.join(data,'settings.json'),JSON.stringify({library:early?[{id:'generated-image',name:'Generated image',file:'media/fixture.svg',mime:'image/svg+xml'}]:webgl?[{id:'generated-webgl',name:'Generated WebGL',mode:'webwallgl',projectRoot:project,limits:{maxWidth:640,fps:24}}]:[],selectedId:early?'generated-image':webgl?'generated-webgl':null,systemMedia:{enabled:false,audio:false}}));
+ await writeFile(path.join(data,'settings.json'),JSON.stringify({library:early?[{id:'generated-image',name:'Generated image',file:'media/fixture.png',mime:'image/png'}]:webgl?[{id:'generated-webgl',name:'Generated WebGL',mode:'webwallgl',projectRoot:project,limits:{maxWidth:640,fps:24}}]:[],selectedId:early?'generated-image':webgl?'generated-webgl':null,systemMedia:{enabled:false,audio:false}}));
  const server=createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;await new Promise(r=>server.close(r));
  const url=pathToFileURL(html).href,auxUrl=pathToFileURL(blockerHtml).href;
  let browser,host,browserCdp,main,aux,resumeTimer,resumeResult,errors='';const auxiliaryEvents=[];

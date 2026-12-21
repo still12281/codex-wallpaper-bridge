@@ -988,8 +988,8 @@
     },
     {
       "path": "test/startup-priority-integration.mjs",
-      "utf8Bytes": 17958,
-      "sha256": "7a193a084bc6af1e4356cecc322e93b39248f1609e241f48e0ae5b1e03b09501"
+      "utf8Bytes": 18046,
+      "sha256": "4f8bf65a81327e5d2f0f25f5a1584d3871395058b9d8f9fb486b5dcac3d90461"
     },
     {
       "path": "test/startup-shutdown.ps1",
@@ -1003,8 +1003,8 @@
     },
     {
       "path": "test/startup-transition-integration.mjs",
-      "utf8Bytes": 9178,
-      "sha256": "e700a55dd9f878c287e29e5daa102e3612b17626955840a6f113c919b59e064f"
+      "utf8Bytes": 9354,
+      "sha256": "5b1bee0ca959482562d0dac43e39af7fc940fb5b8e6fd4eb26f58499a22f374a"
     },
     {
       "path": "test/storage-inventory.test.mjs",
