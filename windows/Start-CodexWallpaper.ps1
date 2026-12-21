@@ -335,7 +335,7 @@ try {
   }
   else {$taskStatus.hostPid=[int]$taskHostState.pid}
   Save-TaskPhase 'wallpaper-host-started'
-  $taskDeadline=[DateTimeOffset]::UtcNow.AddSeconds(45)
+  $taskDeadline=[DateTimeOffset]::UtcNow.AddSeconds(60)
   $taskRendered=$false
   do {
     if(Test-TaskVerifiedRootExited){throw 'Codex 已退出，本次壁纸接入已结束。'}
