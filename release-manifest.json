@@ -553,8 +553,8 @@
     },
     {
       "path": "src/video-cdp-host.mjs",
-      "utf8Bytes": 69166,
-      "sha256": "8d1ed75ff9a0fdfa63ae99b85bde7aa33007aa2704ad139a5a9eab8548272fce"
+      "utf8Bytes": 69473,
+      "sha256": "0cdeee035869ea5d51fe94dbc4afa6af78a2eb4e6a7dd6671183b3255b0a24b0"
     },
     {
       "path": "src/wallpaper-actions.mjs",
@@ -598,8 +598,8 @@
     },
     {
       "path": "src/webwallgl-player.mjs",
-      "utf8Bytes": 28597,
-      "sha256": "b960c693c5e6252f09e72ff220d638ba952f5a06930adea7a66eb9259de02060"
+      "utf8Bytes": 28656,
+      "sha256": "e70475323048d0d7a67f8d6e24cf9af4b887cfb010c991bb972ab415621125b4"
     },
     {
       "path": "src/webwallgl-runtime.mjs",
@@ -998,8 +998,8 @@
     },
     {
       "path": "test/startup-support.ps1",
-      "utf8Bytes": 3632,
-      "sha256": "4d719e04bb4237a6f8b2d0bbf8923ffe23333a71f0cb9bd2d8243c5f4906411a"
+      "utf8Bytes": 4037,
+      "sha256": "7d05d4485f5aebe171b4a063f13a56340e088e4eda100fc3cc00df9e46f06e2a"
     },
     {
       "path": "test/startup-transition-integration.mjs",
@@ -1398,8 +1398,8 @@
     },
     {
       "path": "windows/StartupSupport.ps1",
-      "utf8Bytes": 2931,
-      "sha256": "3ede5e5580dab0716239724a57007aaf921b498f4dcf6c6437435dd46e8dbfeb"
+      "utf8Bytes": 3001,
+      "sha256": "829fdb9ff2d8b99e5815171195b0307fabb61929b203f7e519942a14d36c16bb"
     },
     {
       "path": "windows/TaskbarIdentity.cs",

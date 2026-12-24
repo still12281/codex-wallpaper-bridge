@@ -15,16 +15,18 @@ try{
 }finally{$listener.Stop()}
 $cached=[WallpaperCleanProcess].Assembly.Location -ne '' -and [CodexWallpaperBridge.TcpListeners].Assembly.Location -ne ''
 if($cached -ne ($env:CWB_SUPPORT_CASE -eq 'hit')){throw ('Unexpected cache outcome: '+$env:CWB_SUPPORT_CASE)}
+if($cached -and ([WallpaperClientWindow].Assembly -ne [WallpaperCleanProcess].Assembly -or ![WallpaperClientWindow]::Matches(0,0,800,600,0,0,800,600,1))){throw 'Main window helper was not ready in the startup cache'}
 $child=Start-WallpaperCleanProcess -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile','-Command','exit 23') -Hidden
 try{if(-not $child.WaitForExit(5000) -or $child.ExitCode -ne 23){throw 'Loaded helper failed real child launch/exit status'}}finally{$child.Dispose()}
 '@
-foreach($case in @('hit','missing','changed-source','corrupt-dll','invalid-assembly','partial')){
+foreach($case in @('hit','missing','changed-source','changed-window','corrupt-dll','invalid-assembly','partial')){
   $root=Join-Path $scratch $case;$windows=Join-Path $root 'windows';[void][IO.Directory]::CreateDirectory($windows)
-  foreach($file in @('StartupSupport.ps1','LaunchPolicy.ps1','CleanProcess.ps1','CleanProcess.cs','TcpListeners.cs')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot "../windows/$file") -Destination (Join-Path $windows $file) -ErrorAction Stop}
+  foreach($file in @('StartupSupport.ps1','LaunchPolicy.ps1','CleanProcess.ps1','CleanProcess.cs','TcpListeners.cs','ClientWindow.cs')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot "../windows/$file") -Destination (Join-Path $windows $file) -ErrorAction Stop}
   if($case -ne 'missing'){
     $cache=Join-Path $root 'startup-support';[void][IO.Directory]::CreateDirectory($cache)
     foreach($file in @('cache.json','StartupSupport.dll')){Copy-Item -LiteralPath (Join-Path $base "startup-support/$file") -Destination (Join-Path $cache $file) -ErrorAction Stop}
     if($case -eq 'changed-source'){[IO.File]::AppendAllText((Join-Path $windows 'TcpListeners.cs'),[Environment]::NewLine+'// generated source-change fixture')}
+    if($case -eq 'changed-window'){[IO.File]::AppendAllText((Join-Path $windows 'ClientWindow.cs'),[Environment]::NewLine+'// generated window change')}
     if($case -in @('corrupt-dll','invalid-assembly')){
       [IO.File]::WriteAllText((Join-Path $cache 'StartupSupport.dll'),'Generated non-assembly fixture')
       if($case -eq 'invalid-assembly'){$record=Get-Content -LiteralPath (Join-Path $cache 'cache.json') -Raw|ConvertFrom-Json;$record.dllSha256=(Get-FileHash -LiteralPath (Join-Path $cache 'StartupSupport.dll') -Algorithm SHA256).Hash;$record|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $cache 'cache.json')}

@@ -428,7 +428,11 @@ async function mount(c,target,{reconnect=false}={}){c.playbackReading=null;
  if(entry?.mode==='webwallgl'){
   const previous=c.webPlayer,next=await mountWebWallGL(c,entry,{dataRoot:root,config:displaySettings(settings),isCurrent,selectionStamp,reconnect});if(!next)return false;
   c.webPlayer=next;c.adaptive=null;await previous?.dispose();await stopRealtime();detachCapture(c);
-  settings.palette=retainPalette(entry.id,await c.evaluate('window.__codexWallpaperBridge.palette'));if(!acting&&!next.startup.reusedScene)await saveConfig(root,settings);await c.evaluate('('+paintShell.toString()+')('+JSON.stringify(displaySettings(settings))+');('+installPanel.toString()+')('+JSON.stringify(wallpaperSettings(settings))+','+JSON.stringify(c.token)+')');c.installed=true;return;
+  const sampled=await c.evaluate('window.__codexWallpaperBridge.palette');
+  const beforePalette=JSON.stringify(settings);
+  settings.palette=retainPalette(entry.id,sampled);
+  if(!acting&&!next.startup.reusedScene&&beforePalette!==JSON.stringify(settings))await saveConfig(root,settings);
+  await c.evaluate('('+paintShell.toString()+')('+JSON.stringify(displaySettings(settings))+');('+installPanel.toString()+')('+JSON.stringify(wallpaperSettings(settings))+','+JSON.stringify(c.token)+')');c.installed=true;return;
  }
  if(!entry&&c.webPlayer){await c.webPlayer.dispose();c.webPlayer=null;}
  if(!entry){detachCapture(c);await stopRealtime();await c.evaluate('window.__cwbDecorations?.dispose();window.__cwbWidgets?.dispose?.();delete window.__cwbWidgets;window.__codexWallpaperBridge?.dispose?.();window.__cwbThemeGuard?.dispose();window.__cwbLayout?.dispose?.();window.__cwbTranscriptPaint?.dispose();delete window.__cwbLayout;document.getElementById("codex-wallpaper-bridge-layer")?.remove();document.getElementById("codex-wallpaper-bridge-style")?.remove();window.__codexWallpaperBridge={disabled:true,sample:()=>({ready:false,disabled:true,paused:true})};true');await c.evaluate('('+installPanel.toString()+')('+JSON.stringify(wallpaperSettings(settings))+','+JSON.stringify(c.token)+')');c.installed=true;setImmediate(()=>global.gc?.());return}
@@ -613,23 +617,27 @@ async function tick(){
     if(target.url===appUrl)markMain('main-target-connected',target.id);
     sessions.set(target.id,c);c.token=randomUUID();
     c.ws.addEventListener('close',()=>void actions.disposeOwner(c),{once:true});
-    await c.call('Runtime.addBinding',{name:'__codexWallpaperSend'});
     c.ws.addEventListener('message',event=>handleBinding(c,target.id,event));
    }
    if(!c.startupNavigationObserved){
     c.startupNavigationObserved=true;
     c.ws.addEventListener('message',event=>{let message;try{message=JSON.parse(event.data)}catch{return;}if(message.method==='Page.frameNavigated'&&!message.params.frame.parentId)requestTargetTick();});
-    await c.call('Page.enable');
    }
-   await syncStartup(c);
+   // Queue independent reads and document setup together. A busy renderer
+   // can otherwise delay each round trip by a whole startup task.
+   const enablePage=c.pageEnabled?null:c.call('Page.enable').then(()=>{c.pageEnabled=true;});
    // Background/layout/panel adapters all observe later shell additions. Mount
    // as soon as the app document exists instead of waiting for React's sidebar.
-   const page=await c.evaluate('(()=>{const shell=!!document.querySelector("aside.app-shell-left-panel")&&!!document.querySelector("main[data-app-shell-main-surface],main[class*=\\"_MainContentSurface_\\"],main.main-surface");return {hidden:document.hidden,body:!!document.body&&!!document.head,shell,visibleGeometry:shell&&!document.hidden?{x:screenX,y:screenY,width:outerWidth,height:outerHeight,dpr:devicePixelRatio}:null};})()');
-   if(!page.body)continue;
-   const tree=await c.call('Page.getFrameTree');
-   if(tree.frameTree.frame.url!==target.url)continue;
+   const [page,tree]=await Promise.all([
+    c.evaluate('(()=>{const shell=!!document.querySelector("aside.app-shell-left-panel")&&!!document.querySelector("main[data-app-shell-main-surface],main[class*=\\"_MainContentSurface_\\"],main.main-surface");return {url:location.href,hidden:document.hidden,body:!!document.body&&!!document.head,shell,visibleGeometry:shell&&!document.hidden?{x:screenX,y:screenY,width:outerWidth,height:outerHeight,dpr:devicePixelRatio}:null};})()'),
+    c.call('Page.getFrameTree'),enablePage,syncStartup(c)
+   ]);
+   if(!page.body||page.url!==target.url||tree.frameTree.frame.url!==target.url)continue;
    if(target.url===appUrl&&!page.hidden)markMain('main-document-visible',target.id);
-   if(c.loaderId!==tree.frameTree.frame.loaderId){c.loaderId=tree.frameTree.frame.loaderId;c.installed=false;c.captureBlocked=false;c.failed=false;c.retryAt=0;c.failures=0;c.reportedMissingError=false;c.mediaActivity=null;c.needsTaskbar=true;c.mainBindingPending=true;c.shellObserved=false;c.readyObserved=false;startupEvent('page-ready',target.id);await c.call('Runtime.addBinding',{name:'__cwbMediaActivitySend'});await c.call('Runtime.addBinding',{name:'__codexWallpaperSend'});}
+   if(c.loaderId!==tree.frameTree.frame.loaderId){
+    await Promise.all(['__cwbMediaActivitySend','__codexWallpaperSend'].map(name=>c.call('Runtime.addBinding',{name})));
+    c.loaderId=tree.frameTree.frame.loaderId;c.installed=false;c.captureBlocked=false;c.failed=false;c.retryAt=0;c.failures=0;c.reportedMissingError=false;c.mediaActivity=null;c.needsTaskbar=true;c.mainBindingPending=true;c.shellObserved=false;c.readyObserved=false;startupEvent('page-ready',target.id);
+   }
    if(c.mainBindingPending&&c.needsTaskbar&&target.url===appUrl&&page.visibleGeometry){
     c.needsTaskbar=false;
     scheduleTaskbar({targetId:target.id,loaderId:c.loaderId,geometry:page.visibleGeometry});
@@ -658,7 +666,7 @@ async function tick(){
       continue;
      }
     }
-    const healthy=await c.evaluate('(()=>{const s=window.__codexWallpaperBridge,controls=document.getElementById("codex-wallpaper-controls");if(!s||s.error||!controls?.isConnected)return false;controls.__cwbPlace?.();if(s.disabled)return true;const layer=document.getElementById("codex-wallpaper-bridge-layer");return !!(layer?.isConnected&&layer.shadowRoot?.firstElementChild?.isConnected&&document.getElementById("codex-wallpaper-bridge-style")?.isConnected)})()');
+    const healthy=c.installed&&await c.evaluate('(()=>{const s=window.__codexWallpaperBridge,controls=document.getElementById("codex-wallpaper-controls");if(!s||s.error||!controls?.isConnected)return false;controls.__cwbPlace?.();if(s.disabled)return true;const layer=document.getElementById("codex-wallpaper-bridge-layer");return !!(layer?.isConnected&&layer.shadowRoot?.firstElementChild?.isConnected&&document.getElementById("codex-wallpaper-bridge-style")?.isConnected)})()');
     if(!healthy)c.installed=false;
     if(!c.installed){
      const mountStart=performance.now();

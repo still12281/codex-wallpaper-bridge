@@ -137,12 +137,12 @@ export async function mountWebWallGL(c,entry,{dataRoot,config,probe=false,isCurr
  let adopted=false;const assertCurrent=()=>{if(!adopted&&!isCurrent())throw Object.assign(Error('已跳过先前的选择'),{code:'CWB_SELECTION_SUPERSEDED'});};assertCurrent();
  const key=createHash('sha256').update(wallpaperRenderKey(entry,config.systemMedia?.audio===true)).digest('hex');
  if(reconnect){
-  const current=await c.evaluate('(()=>{const s=window.__codexWallpaperBridge,l=document.getElementById("codex-wallpaper-bridge-layer");return s?.ready&&!s.error&&s.reuse?.key==='+JSON.stringify(key)+'&&s.rendererId===l?.dataset.cwbRendererId&&s.reuse.url===l.shadowRoot?.firstElementChild?.src?s.reuse:null})()');
+  const {current,hidden}=await c.evaluate('(()=>{const s=window.__codexWallpaperBridge,l=document.getElementById("codex-wallpaper-bridge-layer");return {hidden:document.hidden,current:s?.ready&&!s.error&&s.reuse?.key==='+JSON.stringify(key)+'&&s.rendererId===l?.dataset.cwbRendererId&&s.reuse.url===l.shadowRoot?.firstElementChild?.src?s.reuse:null}})()');
   if(current&&/^cwb-webgl-[a-f0-9-]{36}$/.test(current.id)&&/^cwbAsset[a-f0-9]{32}$/.test(current.binding)&&/^[a-f0-9-]{36}$/.test(current.controlToken)){
    const player=await mountWebWallGL(c,entry,{dataRoot,config,isCurrent,selectionStamp,reuse:current}).catch(error=>{if(error.code==='CWB_SELECTION_SUPERSEDED')throw error;return null;});
    if(player)return player;
   }
-  if(await c.evaluate('document.hidden'))return null;
+  if(current?await c.evaluate('document.hidden'):hidden)return null;
  }
  const reader=await createProjectReader(entry.projectRoot);const properties=effectivePropertyValues(reader.project,entry.userProperties||{});
  if(reader.project.type==='web')throw Error('当前沙箱资源通道尚未通过网页脚本验收，请选择原生实时模式');
@@ -150,8 +150,10 @@ export async function mountWebWallGL(c,entry,{dataRoot,config,probe=false,isCurr
  const engineRead=()=>readFile(enginePath,'utf8').catch(()=>{throw Error('WebWallGL 未准备，请先运行 npm run prepare:webwallgl');});
  let engine,dshSource;
  if(!reuse){
-  await c.evaluate('window.__cwbInstallWallpaperPointer='+installWallpaperPointer.toString()+';('+installSceneResourceCache.toString()+')();true');
-  [engine,dshSource]=await Promise.all([engineRead(),readFile(new URL('../vendor/dsh-wallpaper/renderer.js',import.meta.url),'utf8')]);mark('sourcePrepared');
+  [engine,dshSource]=await Promise.all([
+   engineRead(),readFile(new URL('../vendor/dsh-wallpaper/renderer.js',import.meta.url),'utf8'),
+   c.evaluate('window.__cwbInstallWallpaperPointer='+installWallpaperPointer.toString()+';('+installSceneResourceCache.toString()+')();true')
+  ]);mark('sourcePrepared');
  }
  const id=reuse?.id||'cwb-webgl-'+randomUUID(),binding=reuse?.binding||'cwbAsset'+randomUUID().replaceAll('-',''),controlToken=reuse?.controlToken||randomUUID();
  const candidate=reuse||await c.evaluate('('+createCandidate.toString()+')('+JSON.stringify(id)+','+JSON.stringify(entry.limits||{})+')');
