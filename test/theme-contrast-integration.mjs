@@ -203,6 +203,15 @@ try{
  await apply();
  const first=await measure();
  assert.equal(first.range,reference);assert.equal(first.edge,first.bottom);assert(first.editor);assert(!first.history);
+ // Some clients position the wrapper via a CSS module instead of .absolute.
+ await c.evaluate('document.querySelector(".bottom-0").classList.replace("absolute","footer-native");true');
+ const modern=await measure();
+ assert.equal(modern.footer,'rgba(0, 0, 0, 0)');assert.deepEqual(modern,first);
+ await c.evaluate('document.querySelector(".bottom-0").style.position="relative";true');
+ assert.equal((await measure()).client,500);
+ await c.evaluate('document.querySelector(".bottom-0").style.position="absolute";true');
+ assert.equal((await measure()).client,386);
+ await c.evaluate('document.querySelector(".bottom-0").classList.replace("footer-native","absolute");true');
  for(const height of [114,180]){
   await setHeight(height);
   const start=await measure();

@@ -62,7 +62,7 @@ export function paintShell(config){
  // scrollport. Both the port and spacer lose the same native clearance.
  const spacer=String.raw`.h-\[calc\(var\(--thread-scroll-padding-bottom\)-var\(--spacing\)\*4\)\]`;
  const thread='[data-request-input-activity-root] > .thread-scroll-container[data-app-action-timeline-scroll][style*="--thread-scroll-padding-bottom:"]';
- const footer='> .absolute.bottom-0 > [data-thread-scroll-footer]';
+ const footer='> .bottom-0 > [data-thread-scroll-footer]';
  const layoutMark='data-cwb-separated-scroll';
  const separated=thread+'['+layoutMark+']';
  // Dot overlays its composer on a second, nested messaging root. Return the
@@ -143,7 +143,7 @@ export function paintShell(config){
  // Remove legacy bridge geometry once; native layout owns transcript spacing.
  if(window.__cwbLayout){window.__cwbLayout.dispose?.();delete window.__cwbLayout;for(const e of document.querySelectorAll('[data-cwb-thread-space],[style*="--cwb-footer-height"]')){e.removeAttribute('data-cwb-thread-space');e.style.removeProperty('--cwb-footer-height');}}
  // Sticky code retains its own local clip; the transcript uses browser overflow.
- if(window.__cwbTranscriptPaint&&window.__cwbTranscriptPaint.version!==14)window.__cwbTranscriptPaint.dispose();
+ if(window.__cwbTranscriptPaint&&window.__cwbTranscriptPaint.version!==15)window.__cwbTranscriptPaint.dispose();
  if(!window.__cwbTranscriptPaint){
   const codeMarked=new Set(),observed=new Set(),pendingCode=new Set();
   let frame=0,codeFrame=0,disposed=false;
@@ -222,7 +222,7 @@ export function paintShell(config){
   });
   mutation.observe(document.body,{childList:true,subtree:true});
   document.addEventListener('scroll',scrollPaint,{capture:true,passive:true});window.addEventListener('resize',queue);
-  window.__cwbTranscriptPaint={version:14,codeEnabled:sync.code,refresh(anchorSupported){
+  window.__cwbTranscriptPaint={version:15,codeEnabled:sync.code,refresh(anchorSupported){
    if(anchorSupported)readingAnchor??=watchReadingAnchor();
    else{readingAnchor?.dispose();readingAnchor=null;}
    readingAnchor?.refresh();update();
@@ -429,11 +429,14 @@ export function paintShell(config){
    for(const e of ports){
     // Only these two levels can supply the native spacer and footer.
     for(const wrapper of e.children){
-     shallow.observe(wrapper,{attributeFilter:['class']});
+     shallow.observe(wrapper,{attributeFilter:['class','style']});
      for(const child of wrapper.children)shallow.observe(child,{attributeFilter:['class','data-thread-scroll-footer']});
     }
-    e.toggleAttribute(layoutMark,!!e.querySelector(':scope > div > '+spacer)&&
-     !!e.querySelector(':scope '+footer)&&!e.querySelector(modes));
+    // The client can supply absolute positioning via a CSS module. Check
+    // geometry only on structural changes, never while painting or scrolling.
+    const dock=e.querySelector(':scope '+footer)?.parentElement;
+    e.toggleAttribute(layoutMark,!!dock&&!!e.querySelector(':scope > div > '+spacer)&&
+     !e.querySelector(modes)&&getComputedStyle(dock).position==='absolute');
    }
   }
   refresh();

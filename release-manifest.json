@@ -588,8 +588,8 @@
     },
     {
       "path": "src/wallpaper-style.mjs",
-      "utf8Bytes": 42093,
-      "sha256": "ad96baa33eafd85fbc53691c5d0d6c9eca848d78fd4695560cbbe44d894680d1"
+      "utf8Bytes": 42327,
+      "sha256": "6b8eeccd503f7857ad16f35c039798224ea5f97b341bf11d1907fd91b01b061e"
     },
     {
       "path": "src/wallpaper-widgets.mjs",
@@ -1048,8 +1048,8 @@
     },
     {
       "path": "test/theme-contrast-integration.mjs",
-      "utf8Bytes": 31995,
-      "sha256": "f7d90820077a823cbb5c6343964899b86cc041fff66e0dc9b421194e60f985cc"
+      "utf8Bytes": 32669,
+      "sha256": "da47ececf05487d040103e88482be4a9ad848e26c113e168d2e2b8a86f8519ac"
     },
     {
       "path": "test/uninstall-shortcuts.ps1",
