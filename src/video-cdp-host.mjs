@@ -330,11 +330,16 @@ mediaPower=createMediaPower({
  onError:error=>{status.mediaDeliveryError=error.message;},
  sessions:()=>[...sessions.values()].filter(c=>c.ws.readyState===1),
  send:async(c,kind,payload,renderer)=>{
-  const data=JSON.stringify(kind==='spectrum'&&payload.frames
+  const packet=kind==='spectrum'&&payload.frames
    ? {frames:payload.frames.map(frame=>Array.isArray(frame)?{audioAvailable:true,bands:frame}:frame)}
-   : payload);
-  const method={metadata:'setSystemMedia',position:'setSystemPosition',spectrum:'setSystemSpectrum'}[kind];
+   : payload;
   const deadline=Date.now()+750;
+  if(kind==='spectrum'&&c.webPlayer?.pushSpectrum){
+   if(c.webPlayer.id!==renderer)return false;
+   return c.webPlayer.pushSpectrum(packet,deadline);
+  }
+  const data=JSON.stringify(packet);
+  const method={metadata:'setSystemMedia',position:'setSystemPosition',spectrum:'setSystemSpectrum'}[kind];
   const expression=kind==='panel'
    ?'(()=>{const panel=document.getElementById("codex-wallpaper-controls");if(Date.now()>'+deadline+'||!panel?.__cwbSystemMedia)return false;panel.__cwbSystemMedia('+data+');return true})()'
    :'(()=>{const scene=window.__codexWallpaperBridge;if(Date.now()>'+deadline+'||!scene||scene.rendererId!=='+JSON.stringify(renderer)+'||!scene.'+method+')return false;scene.'+method+'('+data+');return true})()';
@@ -428,7 +433,7 @@ async function mount(c,target,{reconnect=false}={}){c.playbackReading=null;
  if(entry?.mode==='webwallgl'){
   const previous=c.webPlayer,next=await mountWebWallGL(c,entry,{dataRoot:root,config:displaySettings(settings),isCurrent,selectionStamp,reconnect});if(!next)return false;
   c.webPlayer=next;c.adaptive=null;await previous?.dispose();await stopRealtime();detachCapture(c);
-  const sampled=await c.evaluate('window.__codexWallpaperBridge.palette');
+  const sampled=next.palette??await c.evaluate('window.__codexWallpaperBridge.palette');
   const beforePalette=JSON.stringify(settings);
   settings.palette=retainPalette(entry.id,sampled);
   if(!acting&&!next.startup.reusedScene&&beforePalette!==JSON.stringify(settings))await saveConfig(root,settings);

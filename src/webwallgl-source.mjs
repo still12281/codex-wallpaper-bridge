@@ -1,6 +1,16 @@
 import {readFile,realpath,stat} from 'node:fs/promises';
 import path from 'node:path';
 
+// Mirror the engine's entry order. Loose projects must still request their
+// own files on demand, and speculative I/O must not consume the project budget.
+export async function firstScenePackage(reader){
+ const file=reader.project.file;
+ if(/\.json$/i.test(file)&&await reader.metadata(file))return null;
+ const name=/\.pkg$/i.test(file)?file:'scene.pkg';
+ const metadata=await reader.metadata(name);
+ return metadata?.size>0&&metadata.size<=64*1024*1024?{name,metadata}:null;
+}
+
 // A per-project capability. Never accept arbitrary filesystem paths from a wallpaper.
 export async function createProjectReader(projectRoot){
  const root=await realpath(projectRoot);let transferred=0;const charged=new Set();

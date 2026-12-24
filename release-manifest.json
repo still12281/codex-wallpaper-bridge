@@ -518,8 +518,8 @@
     },
     {
       "path": "src/scene-resource-cache.mjs",
-      "utf8Bytes": 7266,
-      "sha256": "31bf6adf0082b972faf4a21ba0bb55a94a6751bd9b5c6bc3473edd78322decbc"
+      "utf8Bytes": 7704,
+      "sha256": "232fd32f295a94ca6e58d61b998bf0362b5a9a1d445f5ec041e44705116a1e68"
     },
     {
       "path": "src/scene-resource-transfer.mjs",
@@ -553,8 +553,8 @@
     },
     {
       "path": "src/video-cdp-host.mjs",
-      "utf8Bytes": 69473,
-      "sha256": "0cdeee035869ea5d51fe94dbc4afa6af78a2eb4e6a7dd6671183b3255b0a24b0"
+      "utf8Bytes": 69665,
+      "sha256": "0c1925877138578b267e89edb818abade901db6db4c2f41e964cdde1b88631e3"
     },
     {
       "path": "src/wallpaper-actions.mjs",
@@ -598,18 +598,18 @@
     },
     {
       "path": "src/webwallgl-player.mjs",
-      "utf8Bytes": 28656,
-      "sha256": "e70475323048d0d7a67f8d6e24cf9af4b887cfb010c991bb972ab415621125b4"
+      "utf8Bytes": 31770,
+      "sha256": "e24c26a0b2e27c8308e5fca3efa7f93a022aa6ba111d7d51861317d87207732b"
     },
     {
       "path": "src/webwallgl-runtime.mjs",
-      "utf8Bytes": 2414,
-      "sha256": "008f790ac9d11af4971b92d383934b1b720911583e2ff5c67d1b802de4ce56ec"
+      "utf8Bytes": 3357,
+      "sha256": "4977067a40866ba8fe08872020cd03ffb11a64f17b9b3d14d2888f2eada62926"
     },
     {
       "path": "src/webwallgl-source.mjs",
-      "utf8Bytes": 2281,
-      "sha256": "3b3d493650c1f80e343d23a6511ec0002ee8f1ca0eebb1953a24c9f6f6748ff0"
+      "utf8Bytes": 2763,
+      "sha256": "332e26a4a13bfaec8096f15d772e1fc84174e0b2fa717b9a3cf8649272a8d532"
     },
     {
       "path": "test/activate-client.test.mjs",
@@ -948,8 +948,8 @@
     },
     {
       "path": "test/resource-cache-integration.mjs",
-      "utf8Bytes": 8484,
-      "sha256": "bfc861af6b570cff82a62f35bac115a0d959d634efe0c66f2241e7315a0dafb5"
+      "utf8Bytes": 9269,
+      "sha256": "39bf9dca827e27f7e2e9bb28053662adfa5af673582d769df86ca7c9bb45e570"
     },
     {
       "path": "test/root-revalidation.ps1",
@@ -1083,13 +1083,13 @@
     },
     {
       "path": "test/webwallgl-integration.mjs",
-      "utf8Bytes": 14217,
-      "sha256": "4f1487aa0bd51910e1026c02a67d58e9550b3307b17f659da322f8bbac924bfd"
+      "utf8Bytes": 16982,
+      "sha256": "5bd6bdc45ba47dbffa7ce6fb0f7d2e7f82579de64502d6eed518802bb79c5440"
     },
     {
       "path": "test/webwallgl-source.test.mjs",
-      "utf8Bytes": 1272,
-      "sha256": "b5e62f8ac832d89e9ba9f1ced0721864c7c52700bfa109aee7c2be9f0bf6f655"
+      "utf8Bytes": 3131,
+      "sha256": "dc715e7ab18617cfc66bc87a8cee3b518555842c65510219b85501c360e5e466"
     },
     {
       "path": "test/widgets.test.mjs",

@@ -21,5 +21,15 @@ export function codexRuntimeSource(source){
  ];
  const frameReady=drawAdapters.every(([pattern])=>adapted.split(pattern).length===2);
  if(frameReady)for(const [pattern,replacement] of drawAdapters)adapted=adapted.replace(pattern,replacement);
- return {source:adapted,fontBuffers,nativeAudio,frameReady};
+ // 3.0.0 drops bake:false when building its load configuration. Encoding
+ // PNGs after first paint is wasted in a fresh opaque sandbox per mount.
+ const loadOptions='sceneFps:e.fps??60,muted:(e.volume??0)<=0,loop:!0,canvas:t,source:e.source,quality:e.quality,scripts:e.scripts!==!1';
+ const forwardsBake=adapted.split(loadOptions).length===2;
+ if(forwardsBake)adapted=adapted.replace(loadOptions,loadOptions+',bake:e.bake');
+ // Keep the phase on normal refresh jitter. After a missed interval, skip
+ // overdue draws instead of submitting them on consecutive display ticks.
+ const clock='e+qo.EPS_MS<this.nextAt?!1:(this.nextAt+=n,this.nextAt<e-n&&(this.nextAt=e+n),!0):(this.armed=!0,this.nextAt=e,!0)';
+ const paced=adapted.split(clock).length===2;
+ if(paced)adapted=adapted.replace(clock,'e+qo.EPS_MS<this.nextAt?!1:(this.nextAt+=n,this.nextAt<=e+qo.EPS_MS&&(this.nextAt=e+n),!0):(this.armed=!0,this.nextAt=e+n,!0)');
+ return {source:adapted,fontBuffers,nativeAudio,frameReady,forwardsBake,paced};
 }

@@ -30,6 +30,36 @@ try{
  await player.pointer(.25,.75);result.pointerCall=true;await player.pause(true);const held=await player.sample();assert(held.paused&&held.frozen&&held.frameReadyHook);result.pause=true;
  await player.pause(false);for(let i=0;i<20&&(await player.sample()).frozen;i++)await sleep(50);const resumed=await player.sample();assert(!resumed.paused&&!resumed.frozen);result.resume=true;
  await player.dispose();assert.equal(await c.evaluate('document.querySelectorAll("[data-cwb-renderer-id]").length'),0);result.dispose=true;
+ // A generated package and tiny consumer exercise the real browser file
+ // transfer without including any authored scene in the test suite.
+ const packed=path.join(temp,'packed'),pkg=path.join(packed,'scene.pkg'),consumer=path.join(temp,'consumer.js');
+ await mkdir(packed);await writeFile(path.join(packed,'project.json'),'{"type":"scene","file":"scene.json"}');
+ await writeFile(pkg,'first');
+ await writeFile(consumer,'globalThis.WebWallGL={createScene(host,o){host.append(document.createElement("canvas"));return {on(){},destroy(){},setVolume(){},async load(src){try{const bytes=await src.scenePkg();if(new TextDecoder().decode(bytes)!=="first")throw Error("unexpected package");o.onReady()}catch(e){o.onError(e)}}}}}');
+ const priorEngine=process.env.CODEX_WALLPAPER_WEBWALLGL;
+ process.env.CODEX_WALLPAPER_WEBWALLGL=consumer;
+ try{
+  const mountPacked=client=>mountWebWallGL(client,{id:'packed',projectRoot:packed},{dataRoot:getDataRoot(),config:{},probe:true});
+  player=await mountPacked(c);
+  assert.equal(player.startup.resources.preparedPackage,true);
+  await player.dispose();player=null;
+  // Change the file after the trusted page has received it but before the
+  // engine can request it. The staged bytes must not reach the consumer.
+  const transferred=Promise.withResolvers();
+  const changed={...c,async call(method,params,...rest){
+   if(params?.expression?.includes('"stageId"'))return {result:{value:false}};
+   if(method==='Runtime.addBinding'){
+    await Promise.race([transferred.promise,sleep(3000).then(()=>{throw Error('No package transfer before engine initialization');})]);
+    await writeFile(pkg,'different length');
+   }
+   const value=await c.call(method,params,...rest);
+   if(method==='Runtime.releaseObject')transferred.resolve();
+   return value;
+  }};
+  await assert.rejects(mountPacked(changed),/壁纸资源在加载时改变/);
+  assert.equal(await c.evaluate('document.querySelectorAll("[data-cwb-renderer-id]").length'),0);
+  result.stagedPackageAndReplacement=true;
+ }finally{if(priorEngine===undefined)delete process.env.CODEX_WALLPAPER_WEBWALLGL;else process.env.CODEX_WALLPAPER_WEBWALLGL=priorEngine;}
  const broken=path.join(temp,'broken');await mkdir(broken);await writeFile(path.join(broken,'project.json'),JSON.stringify({type:'scene'}));await assert.rejects(mountWebWallGL(c,{id:'missing',projectRoot:broken},{dataRoot:getDataRoot(),config:{},probe:true}),/没有可读取的场景包/);assert.equal(await c.evaluate('document.querySelectorAll("[data-cwb-renderer-id]").length'),0);result.failedMountCleaned=true;
  const countListeners=async expression=>{const object=(await c.call('Runtime.evaluate',{expression,returnByValue:false})).result.objectId;const listeners=(await c.call('DOMDebugger.getEventListeners',{objectId:object})).listeners;await c.call('Runtime.releaseObject',{objectId:object});return listeners.length;};const before=[await countListeners('window'),await countListeners('document')];
  const activeEntry={id:'active',projectRoot:project,limits:{maxWidth:640,fps:24}},activeConfig={pauseOnBlur:false,systemMedia:{audio:true},palette:{r:20,g:22,b:28,dark:true}};
@@ -40,6 +70,15 @@ try{
  activeEntry.preferredRenderer=true;
  player=await mountWebWallGL(c,activeEntry,{dataRoot:getDataRoot(),config:activeConfig,reconnect:true});
  assert.equal(player.id,activeId);assert(player.startup.reusedScene);assert(await player.signature());result.sameSceneAfterPaletteSaveAndReconnect=true;
+ const packet={frames:[{audioAvailable:true,bands:Array(64).fill(128)}]};
+ assert.equal(await player.pushSpectrum(packet,Date.now()-1),false);
+ assert.equal(await player.pushSpectrum(packet,Date.now()+750),true);
+ assert.equal((await player.sample()).systemAudioActive,true);
+ await player.pause(true);
+ assert.equal(await player.pushSpectrum(packet,Date.now()+750),false);
+ assert.equal(await player.pushSpectrum({audioAvailable:false,bands:[]},Date.now()+750),true);
+ assert.equal((await player.sample()).systemAudioActive,false);
+ await player.pause(false);result.directSpectrumRespectsPauseAndDeadline=true;
  await c.evaluate('window.__codexWallpaperBridge.setSystemSpectrum({audioAvailable:true,bands:Array(64).fill(128)});true');await sleep(100);assert.equal((await player.sample()).systemAudioActive,true);await c.evaluate('window.__codexWallpaperBridge.setSystemSpectrum({audioAvailable:false,bands:Array(64).fill(0)});true');await sleep(100);assert.equal((await player.sample()).systemAudioActive,false);result.systemSpectrumAttachDetach=true;
  await c.evaluate('window.__testMediaActivity=[];window.__cwbMediaActivitySend=p=>window.__testMediaActivity.push(JSON.parse(p));('+installMediaActivity.toString()+')(' + JSON.stringify('test-token')+');true');
  assert.equal(await c.evaluate('window.__testMediaActivity.at(-1).active'),true);

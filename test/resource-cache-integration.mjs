@@ -44,6 +44,15 @@ try{
  const reset=async open=>{await c.evaluate('delete window.__cwbSceneResources;Object.defineProperty(window,"caches",{value:{open:'+open+'},configurable:true});('+installSceneResourceCache.toString()+')();true');};
  const fallback=async handle=>{await call('__cwbSceneResources.readFile('+JSON.stringify(handle)+','+JSON.stringify(key)+',__file,4,1234)');await call('__cwbSceneResources.complete('+JSON.stringify(handle)+','+JSON.stringify(info)+')');};
  const count=()=>c.evaluate('__delivery.length');
+ const stage=id=>call('__cwbSceneResources.cached('+JSON.stringify(key)+',4,'+JSON.stringify({stageId:id})+')');
+ assert(await stage('pkg'));assert.equal(await count(),3);
+ await call('__cwbSceneResources.complete("pkg",'+JSON.stringify(info)+')');await until(async()=>await count()===4);
+ assert.deepEqual(await c.evaluate('__delivery.at(-1)'),[4,3,2,1]);
+ await assert.rejects(call('__cwbSceneResources.complete("pkg",'+JSON.stringify(info)+')'));
+ assert(await stage('discard'));await c.evaluate('__cwbSceneResources.abort("discard")');
+ await assert.rejects(call('__cwbSceneResources.complete("discard",'+JSON.stringify(info)+')'));
+ assert.equal(await count(),4);assert.equal(await c.evaluate('__cwbSceneResources.stats.hits'),2);
+ result.stagedPackageDeliveredOnlyOnCommit=true;
  await reset('()=>new Promise(resolve=>window.__releaseOpen=resolve)');
  let before=await count(),started=performance.now();
  assert.equal(await call('__cwbSceneResources.cached('+JSON.stringify(key)+',4,'+JSON.stringify(info)+')'),false);
