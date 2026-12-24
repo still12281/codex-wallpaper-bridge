@@ -48,6 +48,9 @@ const expectedBrowser=browserArg<0?null:process.argv[browserArg+1];
 if(browserArg>=0&&!/^[A-Za-z0-9-]+$/.test(expectedBrowser||''))throw Error('Expected --browser-id');
 const clientArg=process.argv.indexOf('--client-pid');
 const clientPid=clientArg<0?null:Number(process.argv[clientArg+1]);
+const launchArg=process.argv.indexOf('--launch-id');
+const launchId=launchArg<0?null:process.argv[launchArg+1];
+if(launchArg>=0&&(!clientPid||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(launchId)))throw Error('Invalid launcher binding');
 if(clientArg>=0&&(!expectedBrowser||!Number.isSafeInteger(clientPid)||clientPid<=0))throw Error('Expected verified --client-pid and --browser-id');
 const testArg=process.argv.indexOf('--test-url');const appUrl=testArg>=0?process.argv[testArg+1]:'app://-/index.html';
 const sourceFiles=['video-cdp-host.mjs','wallpaper-style.mjs','automatic-surfaces.mjs','upstream-adapters.mjs','wallpaper-panel.mjs','wallpaper-widgets.mjs','appearance-model.mjs','wallpaper-preferences.mjs','wallpaper-actions.mjs','feature-panel.mjs','panel-window.mjs','library-model.mjs','webwallgl-player.mjs','webwallgl-runtime.mjs','freeze-frame.mjs','media-power.mjs','system-media.mjs','health-check.mjs','adaptive-playback.mjs','playback-metrics.mjs','library-collections.mjs'];
@@ -89,6 +92,13 @@ prepared('settings-normalized');
 const startupClock=performance.now();
 const status={pid:process.pid,build,browserId:browserMatch[1],source:'native-video-blob',phase:'connecting',cdpPort:port,wallpaperId:settings.wallpaperId,targets:[],startup:{startedAt:new Date().toISOString(),browserProbeAttempts,preparation,preparedMs:performance.now()-preparationClock,processAgeAtConnectMs,firstReadyMs:null,mainReadyMs:null,events:[]}};
 const startupEvent=(phase,targetId)=>{if(status.startup.events.length<24)status.startup.events.push({phase,targetId,afterMs:performance.now()-startupClock});};
+const launchField=key=>launchId&&process.argv.includes(key)?process.argv[process.argv.indexOf(key)+1]:null;
+Object.assign(status.startup,{launchId,clientPid,clientStartedAt:launchField('--client-started'),clientPackage:launchField('--client-package'),selection:settings.selectedId});
+const mainEvents=new Set();
+function markMain(phase,id){
+ if(mainEvents.has(phase)||status.startup.mainReadyMs!==null)return;
+ mainEvents.add(phase);startupEvent(phase,id);
+}
 const targetReady=t=>t.installed&&(t.ready||t.disabled)&&(t.mode!=='realtime'||t.frames>0);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const statusWriter=createRuntimeStatusWriter(root,{onFailure:detail=>console.error('Wallpaper runtime snapshot: '+detail)});
@@ -591,6 +601,7 @@ async function tick(){
   if(!targets.length)await stopRealtime();
   for(const [id,c]of sessions)if(!targets.some(t=>t.id===id)){await actions.disposeOwner(c);await c.webPlayer?.dispose();c.webPlayer=null;await clearStartupAppearance(c);c.close();sessions.delete(id);mediaPower.wake();}
   for(const target of targets){
+   if(target.url===appUrl)markMain('main-target-listed',target.id);
    const targetState={targetId:target.id,url:target.url,installed:false,ready:false,phase:'waiting-for-shell'};observations.push(targetState);
    if(!new RegExp('^ws://127\\.0\\.0\\.1:'+port+'/devtools/page/[A-Za-z0-9-]+$').test(target.webSocketDebuggerUrl))continue;
    let c=sessions.get(target.id);
@@ -599,6 +610,7 @@ async function tick(){
      Object.assign(targetState,{phase:'target-reconnecting',error:error.message});return null;
     });
     if(!c)continue;
+    if(target.url===appUrl)markMain('main-target-connected',target.id);
     sessions.set(target.id,c);c.token=randomUUID();
     c.ws.addEventListener('close',()=>void actions.disposeOwner(c),{once:true});
     await c.call('Runtime.addBinding',{name:'__codexWallpaperSend'});
@@ -616,6 +628,7 @@ async function tick(){
    if(!page.body)continue;
    const tree=await c.call('Page.getFrameTree');
    if(tree.frameTree.frame.url!==target.url)continue;
+   if(target.url===appUrl&&!page.hidden)markMain('main-document-visible',target.id);
    if(c.loaderId!==tree.frameTree.frame.loaderId){c.loaderId=tree.frameTree.frame.loaderId;c.installed=false;c.captureBlocked=false;c.failed=false;c.retryAt=0;c.failures=0;c.reportedMissingError=false;c.mediaActivity=null;c.needsTaskbar=true;c.mainBindingPending=true;c.shellObserved=false;c.readyObserved=false;startupEvent('page-ready',target.id);await c.call('Runtime.addBinding',{name:'__cwbMediaActivitySend'});await c.call('Runtime.addBinding',{name:'__codexWallpaperSend'});}
    if(c.mainBindingPending&&c.needsTaskbar&&target.url===appUrl&&page.visibleGeometry){
     c.needsTaskbar=false;
@@ -649,7 +662,9 @@ async function tick(){
     if(!healthy)c.installed=false;
     if(!c.installed){
      const mountStart=performance.now();
+     if(target.url===appUrl)markMain('main-mount-started',target.id);
      if(await mount(c,target,{reconnect:!c.webPlayer})===false){Object.assign(targetState,{phase:'waiting-for-visible-page',hidden:true});continue;}
+     if(target.url===appUrl)markMain('main-mount-complete',target.id);
      c.mountMs=performance.now()-mountStart;c.activeKey=activeWallpaperKey();
     }
     const observed=await c.evaluate('(()=>{const value=window.__codexWallpaperBridge?.sample();return value?{...value,hidden:document.hidden,controls:window.__cwbPanelHost?.__cwbEntryState?.()||{visible:false,placement:"missing"},terminalTheme:window.__cwbWidgets?.status,viewportWidth:innerWidth,viewportHeight:innerHeight,windowGeometry:{x:screenX,y:screenY,width:outerWidth,height:outerHeight,dpr:devicePixelRatio}}:null})()');
@@ -659,9 +674,15 @@ async function tick(){
      if(!c.readyObserved){c.readyObserved=true;startupEvent('page-wallpaper-ready',target.id);}
      const first=status.startup.firstReadyMs===null,main=target.url===appUrl&&status.startup.mainReadyMs===null;
      if(first){status.startup.firstReadyMs=performance.now()-startupClock;startupEvent('first-wallpaper-ready',target.id);}
-     if(main){status.startup.mainReadyMs=performance.now()-startupClock;startupEvent('main-wallpaper-ready',target.id);}
+     if(main){
+      status.startup.mainReadyMs=performance.now()-startupClock;startupEvent('main-wallpaper-ready',target.id);
+      status.startup.mainFrame={targetId:target.id,at:new Date().toISOString(),selection:settings.selectedId,disabled:!!observed.disabled};
+     }
      // Only startup needs the first frame ahead of metrics and optional windows.
-     if(first||main)await publishTargets(observations);
+     if(first||main){
+      const publishing=publishTargets(observations);
+      if(main)void publishing.then(()=>{if(!statusWriter.error)startupEvent('main-status-written',target.id);});
+     }
      // A slow secondary page can outlast the launcher's 12s freshness limit.
      // Only report progress after seeing a ready page in this poll.
      heartbeat??=setInterval(()=>{if(!stopped&&!browserRecovering)void publishTargets(observations);},4000);
@@ -692,7 +713,7 @@ async function tick(){
 }
 async function publishTargets(observations){
  if(stopped)return;
- status.targets=observations;const usable=observations.filter(targetReady);status.phase=usable.some(t=>t.phase==='realtime-capture-active')?'realtime-capture-active':usable.find(t=>t.phase==='background-rendered')?.phase||usable[0]?.phase||(observations.length?'background-retrying':'waiting-for-target');status.targetErrors=observations.filter(t=>t.error).map(t=>({targetId:t.targetId,error:t.error}));status.selectedId=settings.selectedId;status.source=realtime?(realtime.transport||'native-window-capture-jpeg'):usable.some(t=>t.mode==='webwallgl')?'sandboxed-webwallgl':usable.some(t=>t.transport==='native-media-file')?'native-media-file':'native-media-blob';status.realtime=realtime?{engine:realtime.kind||'wallpaper-engine',browserPid:realtime.browserPid,starting:realtime.starting,sourceWindow:realtime.name,sequence:realtime.sequence,lastFrameAt:realtime.lastFrameAt,hwnd:realtime.hwnd,error:realtime.error,profile:realtime.profile,desktop:realtime.desktop}:null;void save();
+ status.targets=observations;const usable=observations.filter(targetReady);status.phase=usable.some(t=>t.phase==='realtime-capture-active')?'realtime-capture-active':usable.find(t=>t.phase==='background-rendered')?.phase||usable[0]?.phase||(observations.length?'background-retrying':'waiting-for-target');status.targetErrors=observations.filter(t=>t.error).map(t=>({targetId:t.targetId,error:t.error}));status.selectedId=settings.selectedId;status.source=realtime?(realtime.transport||'native-window-capture-jpeg'):usable.some(t=>t.mode==='webwallgl')?'sandboxed-webwallgl':usable.some(t=>t.transport==='native-media-file')?'native-media-file':'native-media-blob';status.realtime=realtime?{engine:realtime.kind||'wallpaper-engine',browserPid:realtime.browserPid,starting:realtime.starting,sourceWindow:realtime.name,sequence:realtime.sequence,lastFrameAt:realtime.lastFrameAt,hwnd:realtime.hwnd,error:realtime.error,profile:realtime.profile,desktop:realtime.desktop}:null;return save();
 }
 let rotationAt=0,rotationKey='',rotating=false;
 rotationTimer=setInterval(()=>{
@@ -718,6 +739,7 @@ let targetWakePending=false,pollStarted=false;
 function schedulePoll(delay){clearTimeout(timer);if(!stopped){timer=setTimeout(poll,delay);timer.unref();}}
 function requestTargetTick(){if(stopped)return;targetWakePending=true;if(pollStarted&&!busy)schedulePoll(0);}
 const browserEvent=event=>{let message;try{message=JSON.parse(event.data)}catch{return;}const info=message.params?.targetInfo;
+ if(info?.type==='page'&&info.url===appUrl)markMain('main-target-announced',info.targetId);
  if(['Target.targetCreated','Target.targetInfoChanged'].includes(message.method)&&info?.type==='page'&&(info.url===appUrl||(appUrl==='app://-/index.html'&&info.url.startsWith('app://-/detached-window.html'))))requestTargetTick();
  if(message.method==='Target.targetDestroyed'&&sessions.has(message.params.targetId))requestTargetTick();
 };

@@ -82,6 +82,16 @@ for(const scenario of scenarioArg>=0?[process.argv[scenarioArg+1]]:process.argv.
   const readyAfterMs=performance.now()-started;
   if(!baseline)assert(readyAfterMs<(webgl?15000:2500),scenario+' delayed the primary page: '+readyAfterMs+' ms');
   const observation={scenario,readyAfterMs,auxiliaryResumeAfterMs:scenario==='auxiliary'?4000:null,startup:state.startup};results.push(observation);
+  if(!baseline){
+   const events=state.startup.events.filter(e=>e.targetId===mainTarget.id);
+   let last=-1;
+   for(const phase of ['main-target-listed','main-target-connected','page-ready','main-mount-started','main-mount-complete','main-wallpaper-ready']){
+    const event=events.find(e=>e.phase===phase);
+    assert(event&&event.afterMs>=last,'Missing or unordered startup phase '+phase);
+    last=event.afterMs;
+   }
+   assert.equal(state.startup.mainFrame.targetId,mainTarget.id);
+  }
   if(!baseline&&scenario==='shell')assert.equal(state.startup.browserProbeAttempts,2,'Known browser startup did not recover from a transient response error');
   if(webgl){
    assert(state.targets.some(t=>t.mode==='webwallgl'&&t.ready));

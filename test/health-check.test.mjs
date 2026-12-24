@@ -36,6 +36,27 @@ async function fixture(){
  return {root,settings,entry,target,status,options,session,check,install};
 }
 
+// Late readiness belongs to the exact host, client, material and main page.
+test('a late first frame is merged on read without rewriting launch history',async()=>{
+ const {root,status,target,check}=await fixture();
+ const now=Date.now(),file=path.join(root,'launch-status.json');
+ const at=offset=>new Date(now+offset).toISOString();
+ status.pid=process.pid;status.cdpPort=9335;status.updatedAt=at(0);
+ target.url='app://-/index.html';
+ status.startup={launchId:uid,clientPid:123,clientPackage:'test',clientStartedAt:at(-65000),selection:secret,mainFrame:{targetId:secret,at:at(-200),selection:secret}};
+ const launch={phase:'first-frame-timeout',frameState:'loading',hostLaunchId:uid,hostPid:process.pid,cdpPort:9335,browserId:secret,debugRootPid:123,packageFullName:'test',rootStartedAtUtc:at(-65000),selection:secret,startedAt:at(-66000),timedOutAt:at(-309)};
+ await writeFile(file,JSON.stringify(launch));
+ const first=(await check()).version.detail;
+ assert.match(first,/首帧曾超时/);assert.equal((await check()).version.detail,first);
+ assert.deepEqual(JSON.parse(await readFile(file,'utf8')),launch);
+ for(const change of [{hostLaunchId:'other'},{hostPid:0},{mainTargetId:'detached'},{phase:'failed'},{timedOutAt:at(-1)},{selection:'different'},{rootStartedAtUtc:at(-1)},{frameState:'hidden'}]){
+  await writeFile(file,JSON.stringify({...launch,...change}));
+  assert.doesNotMatch((await check()).version.detail,/首帧曾超时/);
+ }
+ await writeFile(file,'{');
+ assert.doesNotMatch((await check()).version.detail,/首帧曾超时/);
+});
+
 test('targeted recovery rejects stale selections and preserves the saved settings',async()=>{
  const {root,settings,session}=await fixture(),events=[];
  const action=createActions(root,settings,()=>assert.fail('must not select a wallpaper'),undefined,{

@@ -10,12 +10,47 @@ function Get-WallpaperStartupCheck {
   [ordered]@{registeredVersion="$($Codex.Version)";registeredPackage="$($Codex.PackageFullName)";previousSuccessfulVersion=$previous.version;versionChanged=if($previous.version){$previous.version -cne "$($Codex.Version)"}else{$null};clientMode=$mode;nextAction=if($HasVerifiedCdp){'reuse-client-and-check-host'}elseif($roots.Count){'preserve-client-wait-for-normal-integrated-launch'}else{'launch-current-package-and-restore-selection'}}
 }
 
+function Get-WallpaperFrameState($Status,$Runtime,[DateTimeOffset]$Now=[DateTimeOffset]::UtcNow) {
+  if(!$Runtime){return @{state='unreadable'}}
+  $age=($Now-([DateTimeOffset]$Runtime.updatedAt)).TotalSeconds
+  if($age -lt 0 -or $age -ge 12){return @{state='stale'}}
+  if($Runtime.pid -ne $Status.hostPid -or $Runtime.browserId -cne $Status.browserId -or $Runtime.cdpPort -ne $Status.cdpPort -or
+    ($Status.hostLaunchId -and ($Runtime.startup.launchId -cne $Status.hostLaunchId -or
+       $Runtime.startup.clientPid -ne $Status.debugRootPid -or
+       ([DateTimeOffset]$Runtime.startup.clientStartedAt).UtcTicks -ne ([DateTimeOffset]$Status.rootStartedAtUtc).UtcTicks -or
+       $Runtime.startup.clientPackage -cne $Status.packageFullName))){return @{state='mismatch'}}
+  $choice=Select-WallpaperReadyTargets -Targets @($Runtime.targets) -MainTarget $Status.mainTargetId
+  if($Runtime.phase -in @('background-rendered','background-disabled','realtime-capture-active','realtime-capture-paused') -and $choice.targets.Count){
+    return @{state='ready';choice=$choice}
+  }
+  $main=@($Runtime.targets|Where-Object {$_.url -ceq 'app://-/index.html' -and (!$Status.mainTargetId -or $_.targetId -ceq $Status.mainTargetId)})
+  if($Runtime.error -or $Runtime.phase -in @('stopped','browser-reconnecting') -or @($main|Where-Object {$_.error -or $_.phase -in @('renderer-quarantined','realtime-source-error')}).Count){return @{state='failed'}}
+  if(@($main|Where-Object phase -eq 'waiting-for-visible-page').Count){return @{state='hidden'}}
+  return @{state='loading'}
+}
+
+function Wait-WallpaperFirstFrame {
+  param([scriptblock]$Read,[scriptblock]$Elapsed,[scriptblock]$Pause,[int]$Budget=60000)
+  while($true){
+    # Read once even when the last sleep has reached the deadline.
+    $atDeadline=(& $Elapsed) -ge $Budget
+    $sample=& $Read
+    if($sample.state -eq 'ready' -or $atDeadline){return $sample}
+    $remaining=$Budget-(& $Elapsed)
+    if($remaining -gt 0){& $Pause ([math]::Min(500,[int]$remaining))}
+  }
+}
+
 function Save-WallpaperStartupHealth {
   param([string]$Root,$Status)
   $previous=$null
   try{$previous=(Get-Content -LiteralPath (Join-Path $Root 'entry-health.json') -Raw -ErrorAction Stop | ConvertFrom-Json).lastSuccess}catch{}
   if($Status.phase -eq 'background-rendered'){$previous=[ordered]@{version=$Status.codexVersion;package=$Status.packageFullName;browserId=$Status.browserId;at=$Status.updatedAt}}
   $health=[ordered]@{schemaVersion=1;checkedAt=$Status.updatedAt;phase=$Status.phase;check=$Status.startupCheck;lastSuccess=$previous;error=$Status.error;shortcuts=$Status.shortcutChecks}
+  $health.launchId=$Status.launchId
+  $health.identity=$Status.appIdentity
+  $health.aliasState=$Status.aliasState
+  $health.frameState=$Status.frameState
   $next=Join-Path $Root 'entry-health.next.json'
   [IO.File]::WriteAllText($next,($health | ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))
   [IO.File]::Move($next,(Join-Path $Root 'entry-health.json'),$true)

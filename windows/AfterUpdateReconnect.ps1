@@ -62,9 +62,13 @@ try{
   $info.EnvironmentVariables['CODEX_WALLPAPER_DATA_DIR']=$Root;$info.EnvironmentVariables['CODEX_WALLPAPER_PWSH']=$runtime.powerShell;$info.EnvironmentVariables['CODEX_WALLPAPER_NODE']=$runtime.node
   . (Join-Path $PSScriptRoot 'CleanProcess.ps1');Import-WallpaperCleanProcess
   $child=[WallpaperCleanProcess]::Start($info)
+  $bootstrapPid=$child.Id
   try{if(-not $child.WaitForExit(110000)){$state.phase='bootstrap-timeout-client-preserved';return};$bootstrapExit=$child.ExitCode}finally{$child.Dispose()}
   $launch=Get-Content -LiteralPath (Join-Path $Root 'launch-status.json') -Raw -ErrorAction Stop|ConvertFrom-Json
-  $state.phase=if($bootstrapExit -eq 0 -and $launch.phase -eq 'background-rendered' -and ([DateTimeOffset]$launch.updatedAt) -ge ([DateTimeOffset]$state.attempt.at)){'reconnect-finished'}else{'reconnect-failed-client-preserved'}
+  $sameRequest=$launch.helperPid -eq $bootstrapPid -and ([DateTimeOffset]$launch.updatedAt) -ge ([DateTimeOffset]$state.attempt.at)
+  $state.phase=if($sameRequest -and $bootstrapExit -eq 0 -and $launch.phase -eq 'background-rendered'){'reconnect-finished'}
+    elseif($sameRequest -and $bootstrapExit -eq 4 -and $launch.phase -eq 'first-frame-timeout'){'first-frame-timeout-client-preserved'}
+    else{'reconnect-failed-client-preserved'}
 }catch{$runnerFailed=$true;if($dirty){$state.phase='failed-no-retry';$state.error=$_.Exception.Message}else{Write-Error -Message $_.Exception.Message -ErrorAction Continue}}
 finally{
   try{if($dirty -and -not $InspectOnly){$state.updatedAt=[DateTimeOffset]::UtcNow.ToString('o');Save-WallpaperUpdateState $Root $state}}

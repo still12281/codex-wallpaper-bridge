@@ -1,4 +1,4 @@
-param([string[]]$Cases=@('exit-race','unreadable-live','reattach','healthy','no-client','new-client'))
+param([string[]]$Cases=@('exit-race','unreadable-live','reattach','healthy','no-client','new-client','late'))
 $ErrorActionPreference='Stop'
 $fixture=Join-Path ([IO.Path]::GetTempPath()) ('cwb-update-runner-'+[guid]::NewGuid())
 $code=Join-Path $fixture 'code';$windows=Join-Path $code 'windows';$vendor=Join-Path $code 'vendor/codex-dynamic-skin/scripts'
@@ -47,7 +47,9 @@ $bootstrap=@'
 param([switch]$AfterUpdate)
 if(-not $AfterUpdate){throw 'Missing safe automatic-update mode'}
 [IO.File]::AppendAllText(($env:CWB_UPDATE_MARKER+'.launch'),'launch'+[char]10)
-[IO.File]::WriteAllText((Join-Path $env:CODEX_WALLPAPER_DATA_DIR 'launch-status.json'),(@{phase='background-rendered';updatedAt=[DateTimeOffset]::UtcNow.ToString('o')}|ConvertTo-Json))
+$late=$env:CWB_UPDATE_CASE -eq 'late'
+[IO.File]::WriteAllText((Join-Path $env:CODEX_WALLPAPER_DATA_DIR 'launch-status.json'),(@{helperPid=$PID;phase=$(if($late){'first-frame-timeout'}else{'background-rendered'});updatedAt=[DateTimeOffset]::UtcNow.ToString('o')}|ConvertTo-Json))
+if($late){exit 4}
 '@
 $bootstrapPath=Join-Path $windows 'Start-CodexWallpaper.ps1';[IO.File]::WriteAllText($bootstrapPath,$bootstrap)
 $wrapper=Join-Path $fixture 'run.ps1'
@@ -80,8 +82,9 @@ foreach($case in $Cases){
   $closed=if(Test-Path -LiteralPath ($marker+'.close')){@(Get-Content -LiteralPath ($marker+'.close')).Count}else{0}
   $launched=if(Test-Path -LiteralPath ($marker+'.launch')){@(Get-Content -LiteralPath ($marker+'.launch')).Count}else{0}
   $expectedPhase=switch($case){'exit-race'{'reconnect-finished'};'reattach'{'reconnect-finished'};'healthy'{'already-connected'};'no-client'{'no-client-do-not-launch'};'new-client'{'new-client-preserved'};default{'close-timeout-client-preserved'}}
-  $expectedCloses=if($case -in @('exit-race','unreadable-live','new-client')){1}else{0}
-  $expectedLaunches=if($case -in @('exit-race','reattach')){1}else{0}
+  if($case -eq 'late'){$expectedPhase='first-frame-timeout-client-preserved'}
+  $expectedCloses=if($case -in @('exit-race','unreadable-live','new-client','late')){1}else{0}
+  $expectedLaunches=if($case -in @('exit-race','reattach','late')){1}else{0}
   if($state.phase -ne $expectedPhase -or $closed -ne $expectedCloses -or $launched -ne $expectedLaunches -or $state.observedVersion -ne '26.2.2.2'){throw "Wrong update outcome $case`: phase=$($state.phase), closes=$closed, launches=$launched"}
   if((Get-FileHash -LiteralPath (Join-Path $data 'settings.json')).Hash -cne $settings){throw 'Update runner changed settings'}
   Write-Output "PASS: real update runner $case; duplicate consumed event made no extra close/launch; settings preserved. Generated processes only."

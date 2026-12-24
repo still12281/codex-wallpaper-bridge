@@ -24,6 +24,29 @@ async function record(file){
  if((await localFile(file)).stat.size>65536n)throw Error();
  return (await readFile(file,'utf8')).trim();
 }
+// Only the live host reads this result. Preserve the launcher's historical
+// exit code and use the immutable first main frame, never a later heartbeat.
+async function frameRecovery(root,status,settings,sessions){
+ const boot=status?.startup,frame=boot?.mainFrame;
+ if(!boot?.launchId||!frame||frame.disabled||!frame.selection||frame.selection!==settings.selectedId||
+    frame.selection!==boot.selection||status.pid!==process.pid||!sessions?.get(frame.targetId)?.installed)return '';
+ const main=status.targets.filter(t=>t.url==='app://-/index.html'&&t.targetId===frame.targetId);
+ if(main.length!==1||!main[0].installed||!main[0].ready||main[0].disabled||main[0].error||
+    main[0].wallpaperId!==frame.selection||(main[0].mode==='realtime'&&!(main[0].frames>0)))return '';
+ try{
+  const launch=JSON.parse(await record(path.join(root,'launch-status.json')));
+  if(launch.phase!=='first-frame-timeout'||launch.frameState!=='loading'||launch.hostLaunchId!==boot.launchId||
+     launch.hostPid!==status.pid||launch.cdpPort!==status.cdpPort||launch.browserId!==status.browserId||
+     !boot.clientPid||launch.debugRootPid!==boot.clientPid||!boot.clientStartedAt||launch.rootStartedAtUtc!==boot.clientStartedAt||
+     !boot.clientPackage||launch.packageFullName!==boot.clientPackage||launch.selection!==frame.selection||
+     (launch.mainTargetId&&launch.mainTargetId!==frame.targetId))return '';
+  const ready=Date.parse(frame.at),timeout=Date.parse(launch.timedOutAt);
+  if(ready>=timeout&&ready<=Date.parse(status.updatedAt)&&timeout>=Date.parse(launch.startedAt)){
+   return ' 首帧曾超时，已在 '+new Date(ready).toLocaleTimeString('zh-CN',{hour12:false})+' 恢复。';
+  }
+ }catch{}
+ return '';
+}
 async function startup(root,{version,codeRoot}){
  const running=versionNumber(version)?'正在运行 '+version:'运行版本未确认';
  try{
@@ -238,6 +261,7 @@ export async function checkHealth(root,settings,status,options={}){
  ]);
  add('media','当前素材',media);
  if(settings.library.length>(entry?1:0))add('library','其他壁纸',library);
+ if(valid&&version.state==='ok')version.detail+=await frameRecovery(root,status,settings,options.sessions);
  add('version','启动版本',version);
  add('update','更新任务',installation);
  const issues=items.filter(item=>['warning','error'].includes(item.state)).length;

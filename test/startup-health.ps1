@@ -1,6 +1,31 @@
 $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot '../windows/StartupHealth.ps1')
 function Assert-Startup($Condition,[string]$Message){if(-not $Condition){throw $Message}}
+foreach($readyAt in 45430,59999,60000,60001,[int]::MaxValue){
+  $script:ms=0
+  $frame=Wait-WallpaperFirstFrame -Elapsed {$script:ms} -Pause {param($delay) $script:ms+=$delay} -Read {
+    if($script:ms -eq 45000){return @{state='unreadable'}}
+    if($script:ms -ge $readyAt){return @{state='ready'}}
+    return @{state='loading'}
+  }
+  Assert-Startup (($frame.state -eq 'ready') -eq ($readyAt -le 60000) -and $script:ms -le 60000) 'First-frame deadline changed'
+}
+$now=[DateTimeOffset]::UtcNow
+$binding=@{hostPid=101;browserId='browser';cdpPort=9335;hostLaunchId='host';debugRootPid=201;packageFullName='version';rootStartedAtUtc=$now}
+$target=@{targetId='abc';url='app://-/index.html';installed=$true;ready=$true}
+$sample=@{updatedAt=$now;pid=101;browserId='browser';cdpPort=9335;phase='background-rendered';targets=@($target);startup=@{launchId='host';clientPid=201;clientStartedAt=$now;clientPackage='version'}}
+Assert-Startup ((Get-WallpaperFrameState $binding $sample $now).state -eq 'ready') 'Same host rejected'
+foreach($change in @{hostPid=102;browserId='other';cdpPort=9336;hostLaunchId='new';debugRootPid=203;packageFullName='old';rootStartedAtUtc=$now.AddSeconds(-1)}.GetEnumerator()){
+  $wrong=$binding.Clone();$wrong[$change.Key]=$change.Value
+  Assert-Startup ((Get-WallpaperFrameState $wrong $sample $now).state -eq 'mismatch') ('Mismatched frame '+$change.Key)
+}
+Assert-Startup ((Get-WallpaperFrameState $binding $sample $now.AddSeconds(12)).state -eq 'stale') 'Expired frame accepted'
+$sample.phase='stopped'
+Assert-Startup ((Get-WallpaperFrameState $binding $sample $now).state -eq 'failed') 'Exited host accepted'
+$sample.phase='background-retrying';$target.ready=$false;$target.phase='waiting-for-visible-page'
+Assert-Startup ((Get-WallpaperFrameState $binding $sample $now).state -eq 'hidden') 'Hidden page reported as ordinary timeout'
+$target.error='failed'
+Assert-Startup ((Get-WallpaperFrameState $binding $sample $now).state -eq 'failed') 'Renderer error hidden as timeout'
 Set-WallpaperTrustedPackageRoots @([pscustomobject]@{PackageFamilyName='OpenAI.Codex_2p2nqsd0c76g0';SignatureKind='Store';PackageRoot='C:\Program Files\WindowsApps\OpenAI.Codex_1.0.0.0_x64__2p2nqsd0c76g0'})
 $root=Join-Path ([IO.Path]::GetTempPath()) ('cwb-startup-'+[guid]::NewGuid());[void][IO.Directory]::CreateDirectory($root)
 $old=[pscustomobject]@{version='26.1021.3705.0';package='old';at='2026-10-27T00:00:00Z'}

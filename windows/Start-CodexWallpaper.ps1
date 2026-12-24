@@ -31,7 +31,7 @@ $taskPreserveVerifiedClient=$false
 $taskBootstrapLock=[Threading.Mutex]::new($false,'Local\CodexWallpaperBridgeBootstrap')
 $taskLockOwned=$false
 try{$taskLockOwned=$taskBootstrapLock.WaitOne($(if($AttachOnly -or $AfterUpdate -or $InspectOnly){0}else{30000}))}catch [Threading.AbandonedMutexException]{$taskLockOwned=$true}
-if(-not $taskLockOwned){$taskBootstrapLock.Dispose();if($AttachOnly -or $AfterUpdate -or $InspectOnly){exit 0};exit 3}
+if(-not $taskLockOwned){$taskBootstrapLock.Dispose();if($AttachOnly -or $AfterUpdate){exit 0};exit 3}
 $taskStatus.profileMode='official-default'
 
 function Save-TaskPhase([string]$Phase) {
@@ -81,7 +81,8 @@ function Wait-TaskIdentity([int]$Port,$Request,[long]$NotBefore,[int]$Seconds=25
     $taskIdentity=Get-WallpaperVerifiedEndpoint -Port $Port -Codex $taskCodex -AllowPendingPage
     if($null -ne $taskIdentity){
       $candidate=Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$taskIdentity.RootProcessId)" -ErrorAction Stop
-      if(!(Test-WallpaperLaunchOwner $candidate $Request $NotBefore $Port $taskCodex) -or
+      if($candidate.ProcessId -ne $taskIdentity.RootProcessId -or $candidate.ExecutablePath -ine $taskIdentity.RootExecutable -or
+        !(Test-WallpaperLaunchOwner $candidate $Request $NotBefore $Port $taskCodex) -or
         [math]::Abs(([DateTimeOffset]$taskIdentity.RootCreatedAtUtc).UtcTicks-$candidate.CreationDate.ToUniversalTime().Ticks) -gt 10){
         throw '不能证明本地连接属于本次启动请求，已保留客户端并停止接入。'
       }
@@ -212,6 +213,7 @@ try {
     Assert-WallpaperClientAbsent @(Get-WallpaperCodexProcesses)
     if(-not (Test-DreamSkinPortAvailable -Port $taskPort)){throw '所选壁纸连接端口在启动前被占用，已保留占用者，请重新点击入口。'}
     $taskLaunchNotBefore=[DateTime]::UtcNow.Ticks
+    $taskStatus.requestOffsetMs=[math]::Round($taskPhaseClock.Elapsed.TotalMilliseconds,1)
     $entryFile=if($UseAppAlias){$taskCodex.AppAlias.path}else{Assert-DreamSkinCodexDirectLaunchTarget -Codex $taskCodex;$taskCodex.Executable}
     $taskRequest=Start-WallpaperCleanProcess -FilePath $entryFile -ArgumentList $taskArguments
     $taskStatus.requestPid=$taskRequest.Id
@@ -313,42 +315,62 @@ try {
     Save-TaskPhase 'wallpaper-host-endpoint-reverified'
   }
   if(-not $taskHostAlreadyRunning){
-    $taskHost=Start-WallpaperCleanProcess -FilePath $taskNode -ArgumentList @('--expose-gc','--max-old-space-size=64','--max-semi-space-size=4',(Join-Path $taskCodeRoot 'src/video-cdp-host.mjs'),'--cdp-port',"$taskPort",'--browser-id',"$($taskIdentity.BrowserId)",'--client-pid',"$($taskIdentity.RootProcessId)") -Hidden -StandardOutput (Join-Path $taskRoot 'video-output.log') -StandardError (Join-Path $taskRoot 'video-error.log')
+    $taskHost=Start-WallpaperCleanProcess -FilePath $taskNode -ArgumentList @('--expose-gc','--max-old-space-size=64','--max-semi-space-size=4',(Join-Path $taskCodeRoot 'src/video-cdp-host.mjs'),'--cdp-port',"$taskPort",'--browser-id',"$($taskIdentity.BrowserId)",'--client-pid',"$($taskIdentity.RootProcessId)",'--launch-id',$taskStatus.launchId,'--client-started',$taskStatus.rootStartedAtUtc,'--client-package',$taskStatus.packageFullName) -Hidden -StandardOutput (Join-Path $taskRoot 'video-output.log') -StandardError (Join-Path $taskRoot 'video-error.log')
     $taskStatus.hostPid=$taskHost.Id
+    $taskStatus.hostLaunchId=$taskStatus.launchId
   }
   else {$taskStatus.hostPid=[int]$taskHostState.pid}
   Save-TaskPhase 'wallpaper-host-started'
-  $taskDeadline=[DateTimeOffset]::UtcNow.AddSeconds(60)
-  $taskRendered=$false
-  do {
-    if(Test-TaskVerifiedRootExited){throw 'Codex 已退出，本次壁纸接入已结束。'}
-    if($taskHost -and $taskHost.HasExited){throw "壁纸宿主在首帧就绪前退出（退出码 $($taskHost.ExitCode)）。请查看 video-error.log。"}
-    if(Test-Path -LiteralPath $taskRuntime){
-      try{$taskRuntimeState=Read-WallpaperRuntimeStatus $taskRuntime
-        $taskAge=([DateTimeOffset]::UtcNow-([DateTimeOffset]$taskRuntimeState.updatedAt)).TotalSeconds
-        $taskFresh=$taskAge -ge 0 -and $taskAge -lt 12
-        $taskGoodPhase=$taskRuntimeState.phase -in @('background-rendered','background-disabled','realtime-capture-active','realtime-capture-paused')
-        $taskReadyChoice=Select-WallpaperReadyTargets -Targets @($taskRuntimeState.targets) -MainTarget $taskStatus.mainTargetId
-        $taskReadyTargets=@($taskReadyChoice.targets)
-        $taskStatus.mainTargetDeferred=$taskReadyChoice.mainDeferred
-        if($taskGoodPhase -and $taskReadyTargets.Count -gt 0 -and $taskRuntimeState.pid -eq $taskStatus.hostPid -and $taskRuntimeState.browserId -eq $taskIdentity.BrowserId -and $taskFresh){
-          $taskRendered=$true
-          $taskStatus.readyTargetId=$taskReadyTargets[0].targetId
-          $taskStatus.readyTargetUrl=$taskReadyTargets[0].url
-          $taskStatus.firstFrameObservedMs=[math]::Round($taskPhaseClock.Elapsed.TotalMilliseconds,1)
-          break
+  $taskFrameClock=[Diagnostics.Stopwatch]::StartNew()
+  $taskWatcher=$null
+  try{
+    try{$taskWatcher=[IO.FileSystemWatcher]::new($taskRoot,'runtime-status.json')}catch{}
+    $taskFrame=Wait-WallpaperFirstFrame -Elapsed {$taskFrameClock.ElapsedMilliseconds} -Pause {
+      param($delay)
+      if($taskWatcher){
+        try{[void]$taskWatcher.WaitForChanged([IO.WatcherChangeTypes]::Renamed,$delay);return}catch{}
+      }
+      Start-Sleep -Milliseconds $delay
+    } -Read {
+      if(Test-TaskVerifiedRootExited){throw 'Codex 已退出，本次壁纸接入已结束。'}
+      if($taskHost -and $taskHost.HasExited){throw "壁纸宿主在首帧就绪前退出（退出码 $($taskHost.ExitCode)）。请查看 video-error.log。"}
+      try{
+        $sample=Read-WallpaperRuntimeStatus $taskRuntime
+        $frame=Get-WallpaperFrameState $taskStatus $sample
+        if($frame.state -notin @('mismatch','stale')){
+          $frame.hostLaunchId=$sample.startup.launchId
+          $frame.selection=$sample.startup.selection
         }
-      }catch{}
+        return $frame
+      }catch{return @{state='unreadable'}}
     }
-    Start-Sleep -Milliseconds 500
-  }while([DateTimeOffset]::UtcNow -lt $taskDeadline)
+  }finally{if($taskWatcher){$taskWatcher.Dispose()}}
+  $taskStatus.frameWaitMs=[math]::Round($taskFrameClock.Elapsed.TotalMilliseconds,1)
+  $taskStatus.frameState=$taskFrame.state
+  $taskRendered=$taskFrame.state -eq 'ready'
+  if($taskRendered){
+    $taskReadyTargets=@($taskFrame.choice.targets)
+    $taskStatus.mainTargetDeferred=$taskFrame.choice.mainDeferred
+    $taskStatus.readyTargetId=$taskReadyTargets[0].targetId
+    $taskStatus.readyTargetUrl=$taskReadyTargets[0].url
+    $taskStatus.firstFrameObservedMs=[math]::Round($taskPhaseClock.Elapsed.TotalMilliseconds,1)
+    if(!$taskReuseExisting){$taskStatus.requestToFrameMs=$taskStatus.firstFrameObservedMs-$taskStatus.requestOffsetMs}
+  }elseif($taskFrame.state -eq 'loading' -and $taskFrame.hostLaunchId -and $taskFrame.selection){
+    Confirm-TaskKnownEndpoint 'first-frame-timeout' -AllowPendingPage
+    if(!$taskHost -and (& $taskReadHost).pid -ne $taskStatus.hostPid){throw '原壁纸宿主已变化，客户端已保留。'}
+    $taskStatus.hostLaunchId=$taskFrame.hostLaunchId
+    $taskStatus.selection=$taskFrame.selection
+    $taskStatus.error='等待首帧超时，Codex 已保留，壁纸仍在加载。'
+    $taskStatus.timedOutAt=[DateTimeOffset]::UtcNow.ToString('o')
+    Save-TaskPhase 'first-frame-timeout'
+    exit 4
+  }
   if($taskRendered -and -not $taskReuseExisting){
     try{
       $taskHint=@($taskReadyTargets | Where-Object {$_.url -ceq 'app://-/index.html' -and $_.hidden -eq $false -and $_.windowGeometry})
       if($taskHint.Count -eq 1){$taskStatus.mainWindowHint=& (Join-Path $PSScriptRoot 'Activate-ClientWindow.ps1') -Root $taskRoot -ClientId $taskStatus.debugRootPid -StartedAt $taskStatus.rootStartedAtUtc -Executable $taskStatus.rootExecutable -BrowserId $taskIdentity.BrowserId -MainTarget $taskHint[0].targetId -GeometryJson ($taskHint[0].windowGeometry|ConvertTo-Json -Compress) -RememberOnly}
     }catch{$taskStatus.mainWindowHintError=$_.Exception.Message}
   }
-  Save-TaskPhase $(if($taskRendered){'background-rendered'}else{'cdp-ready-background-not-yet-rendered'})
   if(-not $taskRendered){throw 'Codex 已打开，但壁纸首帧未就绪；客户端已保留，请检查壁纸宿主日志。'}
   if(-not $boundOnly){
     try{$taskStatus.shortcutChecks=@(Repair-WallpaperEntryShortcuts -Root $taskRoot -CodexAppId $taskCodex.AppUserModelId)}catch{$taskStatus.shortcutChecks=@([ordered]@{changed=$false;error=$_.Exception.Message})}

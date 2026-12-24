@@ -79,14 +79,19 @@ Write-Output 'PASS: occupied-port preservation, free fallback, saved endpoint re
   if($errors){throw 'Bootstrap syntax error'}
   $function=$ast.Find({param($node)$node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Wait-TaskIdentity'},$true)
   . ([scriptblock]::Create($function.Extent.Text))
-  $expected=[pscustomobject]@{Id=887;Created=([DateTimeOffset]::Parse('2026-01-01T00:00:00Z')).UtcTicks;Path='verified.exe'}
+  $expected=[pscustomobject]@{Id=887;StartTime=([DateTimeOffset]::Parse('2026-01-01T00:00:00Z')).UtcDateTime;SessionId=1}
+  $taskCodex=@{Executable='verified.exe'};$taskStatus=@{}
+  function Get-CimInstance {
+    [CmdletBinding()]param([Parameter(Position=0)]$ClassName,$Filter)
+    @{ProcessId=887;CreationDate=$expected.StartTime;SessionId=1;ExecutablePath='verified.exe';CommandLine='fixture-main'}
+  }
   $script:observed=[pscustomobject]@{RootProcessId=887;RootCreatedAtUtc='2026-01-01T00:00:00.0000004Z';RootExecutable='verified.exe'}
   function Get-WallpaperVerifiedEndpoint {param($Port,$Codex,[switch]$AllowPendingPage) if(-not $AllowPendingPage){throw 'Expected early browser verification'};$script:observed}
-  if(-not (Wait-TaskIdentity -Port 9335 -ExpectedRoot $expected -Seconds 0)){throw 'Owned early browser was rejected'}
+  if(-not (Wait-TaskIdentity -Port 9335 -Request $expected -Seconds 0)){throw 'Owned early browser was rejected'}
   foreach($field in @('RootProcessId','RootCreatedAtUtc','RootExecutable')){
     $script:observed=[pscustomobject]@{RootProcessId=887;RootCreatedAtUtc='2026-01-01T00:00:00Z';RootExecutable='verified.exe'}
     if($field -eq 'RootProcessId'){$script:observed.$field=888}elseif($field -eq 'RootCreatedAtUtc'){$script:observed.$field='2026-01-01T00:00:01Z'}else{$script:observed.$field='other.exe'}
-    $blocked=$false;try{Wait-TaskIdentity -Port 9335 -ExpectedRoot $expected -Seconds 0|Out-Null}catch{$blocked=$true}
+    $blocked=$false;try{Wait-TaskIdentity -Port 9335 -Request $expected -Seconds 0|Out-Null}catch{$blocked=$true}
     if(-not $blocked){throw ('Early browser ownership mismatch accepted: '+$field)}
   }
   Write-Output 'PASS: early browser belongs to this exact launch; other PID, creation time or executable rejected.'

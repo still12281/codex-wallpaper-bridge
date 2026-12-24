@@ -262,6 +262,9 @@ internal static class CodexEntry {
      var launch=Read(dataRoot,"launch-status.json");
      if(Convert.ToInt32(launch["helperPid"])!=process.Id)throw new IOException("壁纸启动结果身份不匹配，请查看 launch-status.json。");
      string phase=Convert.ToString(launch["phase"]);
+     // A live, verified host can finish after the bounded first-frame wait.
+     // Keep the timeout visible to callers without showing a false failure dialog.
+     if(process.ExitCode==4&&phase=="first-frame-timeout"){Environment.ExitCode=4;return;}
      if(process.ExitCode!=0||phase=="failed")throw new IOException(launch.ContainsKey("error")?Convert.ToString(launch["error"]):"壁纸启动失败，请查看 launch-status.json。");
      if(phase!="background-rendered")throw new IOException("Codex 已打开，但壁纸首帧尚未确认。请查看 launch-status.json 和 video-error.log。");
     }
