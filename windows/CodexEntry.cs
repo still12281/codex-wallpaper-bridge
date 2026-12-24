@@ -61,7 +61,7 @@ internal static class CodexEntry {
       activationMode="codex-native-show-bridge";
       foregroundGranted=AllowSetForegroundWindow(pid);if(!foregroundGranted)foregroundGrantError=Marshal.GetLastWin32Error();
       var restoreClock=Stopwatch.StartNew();
-      try{restoreTransport=ShowCurrentMain(root,port,browser,mainTarget);}
+      try{restoreTransport=ShowCurrentMain(root,port,browser,mainTarget,handle,pid,executable,ticks,cookie);}
       catch(Exception){
        if(p.WaitForExit(250))return false;
        if(!WallpaperClientWindow.Bound(handle,pid,cookie))throw;
@@ -128,7 +128,7 @@ internal static class CodexEntry {
    }
   }
  }
- static string ShowCurrentMain(string root,int port,string browser,string mainTarget){
+ static string ShowCurrentMain(string root,int port,string browser,string mainTarget,long handle,int pid,string executable,long ticks,long cookie){
   bool dispatched=false;
   try{
    using(var socket=new ClientWebSocket())
@@ -139,12 +139,26 @@ internal static class CodexEntry {
     var target=(Dictionary<string,object>)CdpCall(socket,1,"Target.getTargetInfo",new{targetId=mainTarget},null,setup.Token)["targetInfo"];
     if((string)target["type"]!="page"||(string)target["url"]!="app://-/index.html")throw new IOException("The bound target is not the Codex main view");
     string session=(string)CdpCall(socket,2,"Target.attachToTarget",new{targetId=mainTarget,flatten=true},null,setup.Token)["sessionId"];
+    // A minimized client can ignore the legacy view message. Restore the
+    // verified HWND first and require acknowledgement from the same renderer.
+    dispatched=true;
+    WallpaperClientWindow.Activate(handle,pid,executable,ticks,cookie);
+    restore.CancelAfter(2000);
+    const string visible=@"(async()=>{
+      if(document.hidden)await new Promise(resolve=>{
+       const finish=()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',changed);resolve();};
+       const changed=()=>{if(!document.hidden)finish();};
+       const timer=setTimeout(finish,350);document.addEventListener('visibilitychange',changed);changed();
+      });
+      return location.href==='app://-/index.html'&&!document.hidden;})()";
+    var check=CdpCall(socket,3,"Runtime.evaluate",new{expression=visible,awaitPromise=true,returnByValue=true},session,restore.Token);
+    if(!check.ContainsKey("exceptionDetails")&&Convert.ToBoolean(((Dictionary<string,object>)check["result"])["value"])&&WindowShown(handle))return "bound-native-window";
+    if(!WallpaperClientWindow.Bound(handle,pid,cookie))throw new IOException("Codex 主窗口绑定已变化。");
     const string show=@"(async()=>{if(location.href!=='app://-/index.html'||typeof window.electronBridge?.sendMessageFromView!=='function')throw Error('Codex window bridge unavailable');
       await window.electronBridge.sendMessageFromView({type:'open-current-main-window',stealFocus:true});
       if(document.hidden)await new Promise(resolve=>{const finish=()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',changed);resolve();};const changed=()=>{if(!document.hidden)finish();};const timer=setTimeout(finish,600);document.addEventListener('visibilitychange',changed);changed();});
       return !document.hidden;})()";
-    restore.CancelAfter(2000);dispatched=true;
-    var result=CdpCall(socket,3,"Runtime.evaluate",new{expression=show,awaitPromise=true,returnByValue=true},session,restore.Token);
+    var result=CdpCall(socket,4,"Runtime.evaluate",new{expression=show,awaitPromise=true,returnByValue=true},session,restore.Token);
     if(result.ContainsKey("exceptionDetails")||!Convert.ToBoolean(((Dictionary<string,object>)result["result"])["value"]))throw new IOException("Codex 主页面未完成内部显示恢复。");
     return "direct-browser-cdp";
    }

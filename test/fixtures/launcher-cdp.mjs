@@ -27,6 +27,9 @@ server.on('upgrade',(req,socket,head)=>{
    let result;
    if(method==='Target.getTargetInfo'&&params.targetId==='A11')result={targetInfo:{type:'page',url:'app://-/index.html'}};
    if(method==='Target.attachToTarget'&&params.targetId==='A11'&&params.flatten)result={sessionId:'main'};
+   if(method==='Runtime.evaluate'&&sessionId==='main'&&params.expression.includes('!document.hidden')&&!params.expression.includes('open-current-main-window')){
+    result={result:{type:'boolean',value:existsSync(ready+'.native')}};
+   }
    if(method==='Runtime.evaluate'&&sessionId==='main'&&params.awaitPromise&&params.expression.includes('open-current-main-window')){
     const hidden=existsSync(ready+'.hidden');
     if(!hidden)writeFileSync(shown,'direct');

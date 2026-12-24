@@ -738,8 +738,8 @@
     },
     {
       "path": "test/entry-window-dispatch.ps1",
-      "utf8Bytes": 11140,
-      "sha256": "1bacfc0ab949b41878e2e9217ad313d2ffb57183d9341585e187ec6ef5f36c95"
+      "utf8Bytes": 11809,
+      "sha256": "f4ed9bcf9944b15af2ee5a61f70343f26c67ff6549c64df17ef6d9c87b8024c4"
     },
     {
       "path": "test/fixtures/activate-codex.ps1",
@@ -748,8 +748,8 @@
     },
     {
       "path": "test/fixtures/launcher-cdp.mjs",
-      "utf8Bytes": 2524,
-      "sha256": "09ae0336493237578ebb25d85dc1f3a12e673da58dbc7a7c9f8eb78d153b1c06"
+      "utf8Bytes": 2762,
+      "sha256": "74bce7d04a3ee74a23886360875c9eee7282eb1db4401aea7064069179cd11c3"
     },
     {
       "path": "test/fixtures/quiet-audio.mjs",
@@ -1288,8 +1288,8 @@
     },
     {
       "path": "windows/CodexEntry.cs",
-      "utf8Bytes": 23923,
-      "sha256": "33475b4863caa251f676a38cd5a3dde73e49e66451e4cae676fa89ce173d8d69"
+      "utf8Bytes": 25128,
+      "sha256": "a560a918b71b3efeb7647eef3b37c23f41d7231ef60cf8748c1eb0d4126aef24"
     },
     {
       "path": "windows/FastTcp.ps1",

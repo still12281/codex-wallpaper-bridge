@@ -29,7 +29,11 @@ internal static class WallpaperClientWindow {
  }
  internal static bool Minimized(long h){return false;}
  internal static bool Foreground(long h){return true;}
- internal static void Activate(long h,int p,string exe,long ticks,long c){throw new InvalidOperationException("A foreground window did not need activation");}
+ internal static void Activate(long h,int p,string exe,long ticks,long c){
+  if(!Bound(h,p,c)||Visible(h))throw new InvalidOperationException("Invalid native restore");
+  var native=Environment.GetEnvironmentVariable("CWB_FIXTURE_NATIVE");
+  if(!string.IsNullOrEmpty(native))File.WriteAllText(native,"native");
+ }
 }
 namespace CodexWallpaperBridge {
  internal class Listener {public int OwningProcess;public string LocalAddress;}
@@ -136,6 +140,12 @@ try{
       # Simulate an acknowledged but ignored legacy display message. The
       # fixture bootstrap only records the binding, never activates an app.
       [IO.File]::WriteAllText(($socketReady+'.hidden'),'yes')
+      $entryInfo.Environment['CWB_FIXTURE_NATIVE']=$socketReady+'.native'
+      $entryInfo.Environment['CWB_FIXTURE_SHOWN_MARKER']=$socketReady+'.native'
+      Invoke-FixtureEntry
+      $native=Get-Content -LiteralPath (Join-Path $root 'activation-status.json') -Raw|ConvertFrom-Json
+      if($native.restoreTransport -ne 'bound-native-window' -or !$native.visible -or $native.minimized){throw 'Native restore did not confirm the original renderer'}
+      [void]$entryInfo.Environment.Remove('CWB_FIXTURE_NATIVE')
       $entryInfo.Environment['CWB_FIXTURE_SHOWN_MARKER']=Join-Path $root 'still-hidden'
       [IO.File]::WriteAllText((Join-Path $helperRoot 'windows/start.ps1'),@'
 param([string]$RestoreBinding)
