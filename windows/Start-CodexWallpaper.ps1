@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$RestartCurrent,[switch]$WaitForClientExit,[switch]$InspectOnly,[string]$TaskName,[switch]$AfterUpdate,[switch]$AttachOnly,[string]$WarmBinding,[string]$RestoreBinding)
+param([switch]$RestartCurrent,[switch]$WaitForClientExit,[switch]$InspectOnly,[string]$TaskName,[switch]$AfterUpdate,[switch]$AttachOnly,[string]$WarmBinding,[string]$RestoreBinding,[switch]$UseAppAlias)
 
 $ErrorActionPreference = 'Stop'
 if($AfterUpdate -and ($RestartCurrent -or $WaitForClientExit -or $TaskName)){throw 'Automatic update mode cannot close clients or wait for their lifetime'}
@@ -23,11 +23,10 @@ $taskStatus.helperStartedAtUtc=(Get-Process -Id $PID).StartTime.ToUniversalTime(
 $taskStatus.lifecycle='one-shot-no-supervisor'
 $taskPhaseClock=[Diagnostics.Stopwatch]::StartNew()
 $taskStatus.phaseHistory=@()
-$taskOwnedRoot = $null
 $taskVerifiedRoot=$null
 $taskHost=$null
 $taskRootHandlePinned=$false
-$taskCreatedVerifiedClient=$false
+$taskRequest=$null
 $taskPreserveVerifiedClient=$false
 $taskBootstrapLock=[Threading.Mutex]::new($false,'Local\CodexWallpaperBridgeBootstrap')
 $taskLockOwned=$false
@@ -76,20 +75,17 @@ function Close-TaskSnapshot([object[]]$Snapshots) {
   } while([DateTimeOffset]::UtcNow -lt $taskDeadline)
   throw 'Codex 未能优雅退出，已停止接入；没有强制终止进程。'
 }
-function Get-TaskLaunchedRoot([int]$ProcessId,[long]$NotBefore=0) {
-  $taskSnapshot=@(Get-TaskSnapshot | Where-Object Id -eq $ProcessId)
-  if($taskSnapshot.Count -ne 1){throw '无法确认本轮启动的 Codex 实例身份。'}
-  if(-not $taskSnapshot[0].IsMain -or $taskSnapshot[0].Created -lt $NotBefore){throw '启动请求转交给了已有实例，已保留它，不将其当成本轮创建的进程。'}
-  return $taskSnapshot[0]
-}
-function Wait-TaskIdentity([int]$Port,$ExpectedRoot,[int]$Seconds=25) {
+function Wait-TaskIdentity([int]$Port,$Request,[long]$NotBefore,[int]$Seconds=25) {
   $taskDeadline=[DateTimeOffset]::UtcNow.AddSeconds($Seconds)
   do {
     $taskIdentity=Get-WallpaperVerifiedEndpoint -Port $Port -Codex $taskCodex -AllowPendingPage
     if($null -ne $taskIdentity){
-      if($null -eq $ExpectedRoot -or $taskIdentity.RootProcessId -ne $ExpectedRoot.Id -or
-        [math]::Abs(([DateTimeOffset]::Parse($taskIdentity.RootCreatedAtUtc)).UtcTicks-$ExpectedRoot.Created) -gt 10 -or
-        $taskIdentity.RootExecutable -ine $ExpectedRoot.Path){throw '壁纸连接不是本轮启动的实例，已保留客户端并停止接入。'}
+      $candidate=Get-CimInstance Win32_Process -Filter "ProcessId = $([int]$taskIdentity.RootProcessId)" -ErrorAction Stop
+      if(!(Test-WallpaperLaunchOwner $candidate $Request $NotBefore $Port $taskCodex) -or
+        [math]::Abs(([DateTimeOffset]$taskIdentity.RootCreatedAtUtc).UtcTicks-$candidate.CreationDate.ToUniversalTime().Ticks) -gt 10){
+        throw '不能证明本地连接属于本次启动请求，已保留客户端并停止接入。'
+      }
+      $taskStatus.handoff=$candidate.ProcessId -ne $Request.Id
       return $taskIdentity
     }
     Start-Sleep -Milliseconds 150
@@ -131,6 +127,7 @@ try {
   $taskStatus.initialProcessIds=@($taskInitial | ForEach-Object Id)
   $taskStatus.initialMainProcessIds=@($taskInitial | Where-Object IsMain | ForEach-Object Id)
   $taskStatus.startupCheck=Get-WallpaperStartupCheck -Root $taskRoot -Codex $taskCodex -Processes $taskInitial
+  $taskStatus.aliasState=$taskCodex.AppAlias.state
   if($InspectOnly){$taskStatus.phase='inspect-only';$taskStatus.updatedAt=[DateTimeOffset]::UtcNow.ToString('o');$taskStatus | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $taskRoot 'entry-inspect-status.json') -Encoding utf8 -ErrorAction Stop;$taskStatus | ConvertTo-Json -Depth 8;exit 0}
   $taskEndpoint=if($boundOnly){Get-WallpaperWarmEndpoint -Root $taskRoot -ExpectedBinding ($RestoreBinding ? $RestoreBinding : $WarmBinding) -RegisteredCodex $taskCodex}else{Select-WallpaperCdpEndpoint -Root $taskRoot -Codex $taskCodex}
   if(-not $taskEndpoint){throw '无法复核任务栏唤回的 Codex 窗口与本地连接，已保留客户端。'}
@@ -208,44 +205,24 @@ try {
       $taskPort=[int]$taskEndpoint.port;$taskStatus.cdpPort=$taskPort;$taskStatus.endpointSelection=$taskEndpoint.reason
     }
     $taskArguments=@(Get-WallpaperDebugArguments $taskPort)
+    $taskStatus.aliasState=$taskCodex.AppAlias.state
+    $taskStatus.launchStrategy=if($UseAppAlias){'verified-app-alias'}else{'validated-store-executable'}
     Save-TaskPhase 'launching-registered-package-with-cdp'
+    Assert-WallpaperCurrentEntry $taskCodex -UseAppAlias:$UseAppAlias
     Assert-WallpaperClientAbsent @(Get-WallpaperCodexProcesses)
     if(-not (Test-DreamSkinPortAvailable -Port $taskPort)){throw '所选壁纸连接端口在启动前被占用，已保留占用者，请重新点击入口。'}
     $taskLaunchNotBefore=[DateTime]::UtcNow.Ticks
-    # Package activation can turn debug flags into codex:// links, costing a
-    # full CDP timeout and a second launch. Use the freshly validated Store exe.
-    $taskLaunchedId=Start-WallpaperCodexDirect -Codex $taskCodex -Arguments $taskArguments
-    $taskOwnedRoot=Get-TaskLaunchedRoot $taskLaunchedId $taskLaunchNotBefore
-    $taskCreatedVerifiedClient=$true
-    $taskStatus.launchStrategy=if($AfterUpdate){'after-update-validated-direct-once'}else{'validated-store-executable-first'}
-    $taskIdentity=Wait-TaskIdentity -Port $taskPort -ExpectedRoot $taskOwnedRoot
-    if($null -eq $taskIdentity) {
-      if($AfterUpdate){$taskOwnedRoot=$null;throw 'Update reconnect opened the client but no verified CDP; no retry or close will follow'}
-      $taskArgumentStatus=Get-DreamSkinCodexDebugArgumentStatus -Processes @(Get-DreamSkinCodexProcesses -Codex $taskCodex) -Port $taskPort
-      $taskStatus.packageArgumentStatus="$taskArgumentStatus"
-      if($taskArgumentStatus -ne 'protocol-redirected'){throw '官方包未开放已验证的 CDP 端点；停止重复启动。'}
-      Save-TaskPhase 'package-redirected-closing-owned-root'
-      Close-TaskSnapshot @($taskOwnedRoot)
-      $taskOwnedRoot=$null
-      if(@(Get-TaskSnapshot).Count -gt 0){throw '出现额外 Codex 实例，保留实例并停止直接启动回退。'}
-      Save-TaskPhase 'launching-validated-store-executable'
-      Assert-WallpaperClientAbsent @(Get-WallpaperCodexProcesses)
-      if(-not (Test-DreamSkinPortAvailable -Port $taskPort)){
-        $taskEndpoint=Select-WallpaperCdpEndpoint -Root $taskRoot -Codex $taskCodex
-        if($taskEndpoint.identity){throw '回退准备期间出现新的 Codex 连接，已保留客户端。'}
-        $taskPort=[int]$taskEndpoint.port;$taskStatus.cdpPort=$taskPort;$taskStatus.endpointSelection=$taskEndpoint.reason
-        $taskArguments=@(Get-WallpaperDebugArguments $taskPort)
-      }
-      Assert-WallpaperClientAbsent @(Get-WallpaperCodexProcesses)
-      if(-not (Test-DreamSkinPortAvailable -Port $taskPort)){throw '回退连接端口被占用，已停止启动并保留占用者。'}
-      $taskLaunchNotBefore=[DateTime]::UtcNow.Ticks
-      $taskLaunchedId=Start-WallpaperCodexDirect -Codex $taskCodex -Arguments $taskArguments
-      $taskOwnedRoot=Get-TaskLaunchedRoot $taskLaunchedId $taskLaunchNotBefore
-      $taskCreatedVerifiedClient=$true
-      $taskStatus.launchStrategy='validated-store-executable'
-      $taskIdentity=Wait-TaskIdentity -Port $taskPort -ExpectedRoot $taskOwnedRoot
-      if($null -eq $taskIdentity){throw '直接启动后仍无已验证的 CDP 端点；当前 Codex 版本不支持此接入路径。'}
+    $entryFile=if($UseAppAlias){$taskCodex.AppAlias.path}else{Assert-DreamSkinCodexDirectLaunchTarget -Codex $taskCodex;$taskCodex.Executable}
+    $taskRequest=Start-WallpaperCleanProcess -FilePath $entryFile -ArgumentList $taskArguments
+    $taskStatus.requestPid=$taskRequest.Id
+    Save-TaskPhase 'client-requested'
+    $requestInfo=@{Id=$taskRequest.Id;StartTime=$taskRequest.StartTime;SessionId=$taskStatus.sessionId}
+    $taskIdentity=Wait-TaskIdentity -Port $taskPort -Request $requestInfo -NotBefore $taskLaunchNotBefore
+    if(!$taskIdentity){
+      $taskStatus.packageArgumentStatus=Get-DreamSkinCodexDebugArgumentStatus -Processes @(Get-DreamSkinCodexProcesses -Codex $taskCodex) -Port $taskPort
+      throw '官方客户端未开放已验证的壁纸连接，已保留客户端，不再重复启动。'
     }
+    Assert-WallpaperCurrentEntry $taskCodex -UseAppAlias:$UseAppAlias
   }
   $taskStatus.browserId="$($taskIdentity.BrowserId)"
   $taskStatus.debugRootPid=$taskIdentity.RootProcessId
@@ -257,12 +234,18 @@ try {
   if($taskIdentity.RootProcessId -ne $taskStatus.debugRootPid -or $taskIdentity.RootCreatedAtUtc -ne $taskStatus.rootStartedAtUtc -or $taskIdentity.RootExecutable -ine $taskStatus.rootExecutable){throw '壁纸连接的客户端身份在验证后发生变化，已保留客户端。'}
   # Once the browser is available, host/setup failures must never close it or
   # reopen an ordinary client if the user exits while setup is pending.
-  $taskPreserveVerifiedClient=$true;$taskOwnedRoot=$null
+  $taskPreserveVerifiedClient=$true
+  $taskStatus.appIdentity=Get-WallpaperAppIdentity $taskVerifiedRoot $taskCodex
+  if(!$taskReuseExisting -and $UseAppAlias -and (!$taskStatus.appIdentity.packageMatches -or !$taskStatus.appIdentity.appMatches)){
+    throw '客户端已打开，但 Windows 未确认主应用身份。已保留窗口并停止接入。'
+  }
   try{Save-WallpaperCdpEndpoint -Root $taskRoot -Port $taskPort -Identity $taskIdentity}catch{$taskStatus.endpointRecordWarning=$_.Exception.Message}
-  if($AttachOnly){
+  if($AttachOnly -or ($AfterUpdate -and $taskReuseExisting)){
     $taskStatus.mainTargetId=$taskEndpoint.MainTarget
-    $taskStatus.codexVersion=$taskEndpoint.Codex.Version
-    $taskStatus.packageFullName=$taskEndpoint.Codex.PackageFullName
+    if($AttachOnly){
+      $taskStatus.codexVersion=$taskEndpoint.Codex.Version
+      $taskStatus.packageFullName=$taskEndpoint.Codex.PackageFullName
+    }
     $taskStatus.existingMainWindowReopened=$false
   }elseif($taskReuseExisting){
     if(-not (Test-DreamSkinPathEqual -Left $taskStatus.rootExecutable -Right "$($taskCodex.Executable)")){throw '现有客户端与已注册包版本不同，保留现有客户端并停止跨版本激活。'}
@@ -366,7 +349,7 @@ try {
     }catch{$taskStatus.mainWindowHintError=$_.Exception.Message}
   }
   Save-TaskPhase $(if($taskRendered){'background-rendered'}else{'cdp-ready-background-not-yet-rendered'})
-  if(-not $taskRendered){$taskOwnedRoot=$null;throw 'Codex 已打开，但壁纸首帧未就绪；客户端已保留，请检查壁纸宿主日志。'}
+  if(-not $taskRendered){throw 'Codex 已打开，但壁纸首帧未就绪；客户端已保留，请检查壁纸宿主日志。'}
   if(-not $boundOnly){
     try{$taskStatus.shortcutChecks=@(Repair-WallpaperEntryShortcuts -Root $taskRoot -CodexAppId $taskCodex.AppUserModelId)}catch{$taskStatus.shortcutChecks=@([ordered]@{changed=$false;error=$_.Exception.Message})}
   }
@@ -378,20 +361,14 @@ try {
   $taskStatus.error=$_.Exception.Message
   Save-TaskPhase 'failed'
   try {
-    if($AfterUpdate){$taskOwnedRoot=$null;$taskStatus.recovery='after-update-no-close-no-retry';Save-TaskPhase 'failed';exit 1}
+    if($AfterUpdate){$taskStatus.recovery='after-update-no-close-no-retry';Save-TaskPhase 'failed';exit 1}
     if($taskPreserveVerifiedClient){$taskStatus.recovery='client-preserved-after-cdp';Save-TaskPhase 'failed';exit 1}
-    if($null -ne $taskOwnedRoot){Close-TaskSnapshot @($taskOwnedRoot);$taskOwnedRoot=$null}
-    $taskStatus.recovery=Get-WallpaperFailureRecovery -CreatedVerifiedClient $taskCreatedVerifiedClient -Remaining @(Get-TaskSnapshot)
-    if($taskStatus.recovery -eq 'reopen-normal-client'){
-      Assert-WallpaperClientAbsent @(Get-WallpaperCodexProcesses)
-      $taskNormalId=Start-DreamSkinCodex -Codex $taskCodex -Arguments @()
-      Start-Sleep -Seconds 2
-      $taskStatus.recovery=if($null -ne (Get-TaskLaunchedRoot $taskNormalId)){'normal-client-reopened'}else{'normal-client-not-confirmed'}
-    }
+    $taskStatus.recovery=if($taskRequest){'request-preserved-no-retry'}elseif(@(Get-TaskSnapshot).Count){'existing-client-preserved'}else{'no-client-started-before-failure'}
   }catch{$taskStatus.recovery='client-left-available-or-close-not-confirmed';$taskStatus.recoveryError=$_.Exception.Message}
   Save-TaskPhase 'failed'
   exit 1
 }finally {
+  if($null -ne $taskRequest){$taskRequest.Dispose()}
   if($null -ne $taskHost){$taskHost.Dispose()}
   if($null -ne $taskVerifiedRoot){$taskVerifiedRoot.Dispose()}
   if($taskLockOwned){$taskBootstrapLock.ReleaseMutex()}

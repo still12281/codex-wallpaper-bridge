@@ -26,6 +26,19 @@ Set-WallpaperTrustedPackageRoots @([pscustomobject]@{PackageFamilyName='OpenAI.C
     Assert-Policy (@(Get-WallpaperCodexInstalls).Count -eq 0) 'An ambiguous or invalid main entry must be rejected'
   }
   $entries=@($secondary,$main)
+  $ext=[pscustomobject]@{Category='windows.appExecutionAlias';Executable='';AppExecutionAlias=@{ExecutionAlias=@(@{Alias='renamed-client.exe'})}}
+  $main|Add-Member NoteProperty Extensions @{Extension=$ext}
+  $secondary|Add-Member NoteProperty Extensions @{Extension=@{Category='windows.appExecutionAlias';AppExecutionAlias=@{ExecutionAlias=@{Alias='skydive.exe'}}}}
+  $verified={param($path,$install) [IO.Path]::GetFileName($path) -ceq 'renamed-client.exe'}
+  Assert-Policy ((Resolve-WallpaperAppAlias $main $install $verified).state -eq 'verified') 'Renamed main alias rejected'
+  Assert-Policy ((Resolve-WallpaperAppAlias $main $install {return $false}).state -eq 'unverified') 'Unexpected alias mapping accepted'
+  $ext.Executable='app\other.exe'
+  Assert-Policy ((Resolve-WallpaperAppAlias $main $install $verified).state -eq 'missing') 'Alternate executable accepted'
+  $ext.Executable=''
+  $ext.AppExecutionAlias.ExecutionAlias+=@{Alias='other.exe'}
+  Assert-Policy ((Resolve-WallpaperAppAlias $main $install $verified).state -eq 'ambiguous') 'Ambiguous aliases accepted'
+  $ext.AppExecutionAlias.ExecutionAlias=@(@{Alias='..\outside.exe'})
+  Assert-Policy ((Resolve-WallpaperAppAlias $main $install {return $true}).state -eq 'invalid') 'Alias path traversal accepted'
   $official.IsDevelopmentMode=$true
   Assert-Policy (@(Get-WallpaperCodexInstalls).Count -eq 0) 'Development package accepted'
   $official.IsDevelopmentMode=$false
@@ -101,10 +114,18 @@ $drained=Wait-WallpaperStartupDrain -Initial @($helper) -Checks 1 -Pause {} -Rea
 Assert-Policy ($drained.reason -eq 'helpers-only') 'A lingering renderer was classified as a live client root'
 $drained=Wait-WallpaperStartupDrain -Initial @($snapshot) -Checks 1 -Pause {} -ReadSnapshot {$snapshot}
 Assert-Policy ($drained.reason -eq 'client-still-running') 'An ordinary client was allowed to be replaced'
-Assert-Policy ((Get-WallpaperFailureRecovery -CreatedVerifiedClient $false) -eq 'no-client-started-before-failure') 'Prelaunch failure reopened an ordinary client'
-Assert-Policy ((Get-WallpaperFailureRecovery -CreatedVerifiedClient $true) -eq 'reopen-normal-client') 'Owned failed launch lost ordinary recovery'
-Assert-Policy ((Get-WallpaperFailureRecovery -CreatedVerifiedClient $true -Remaining @($snapshot)) -eq 'existing-client-preserved') 'Failure replaced a remaining client'
-Write-Output 'PASS: bounded shutdown drain, helper-only leftovers, new-main/PID-reuse preservation and recovery only after a verified owned launch.'
+$start=[datetime]::UtcNow
+$request=@{Id=101;SessionId=1;StartTime=$start}
+$candidate=@{ProcessId=102;ParentProcessId=101;SessionId=1;ExecutablePath=$new.ExecutablePath;CreationDate=$start;CommandLine=$arguments -join ' '}
+$install=@{Executable=$new.ExecutablePath}
+Assert-Policy (Test-WallpaperLaunchOwner $candidate $request $start.Ticks 9335 $install) 'Verified handoff rejected'
+foreach($change in @{ParentProcessId=103;SessionId=2;CreationDate=$start.AddSeconds(-1);CommandLine='--remote-debugging-port=93350';ExecutablePath=$old.ExecutablePath}.GetEnumerator()){
+  $wrong=$candidate.Clone();$wrong[$change.Key]=$change.Value
+  Assert-Policy (!(Test-WallpaperLaunchOwner $wrong $request $start.Ticks 9335 $install)) ('False handoff: '+$change.Key)
+}
+$candidate.ProcessId=101;$candidate.CreationDate=$start.AddSeconds(1)
+Assert-Policy (!(Test-WallpaperLaunchOwner $candidate $request $start.Ticks 9335 $install)) 'PID reuse ignored'
+Write-Output 'PASS: bounded drain, handoff attribution and new-main/PID-reuse preservation.'
 $script:slowReads=0
 $drained=Wait-WallpaperStartupDrain -Initial @($snapshot) -TimeoutMilliseconds 1 -Pause {throw 'Deadline was ignored'} -ReadSnapshot {
   $script:slowReads++;Start-Sleep -Milliseconds 5;$snapshot

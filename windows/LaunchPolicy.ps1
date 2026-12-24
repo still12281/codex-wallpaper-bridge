@@ -9,6 +9,33 @@ function Get-WallpaperTcpListeners([int]$Port) {
   @([CodexWallpaperBridge.TcpListeners]::Read($Port))
 }
 
+function Resolve-WallpaperAppAlias($Main,$Install,[scriptblock]$Verify={
+  param($Path,$Package)
+  if(-not (Get-Command Import-WallpaperCleanProcess -ErrorAction SilentlyContinue)){. (Join-Path $PSScriptRoot 'CleanProcess.ps1')}
+  Import-WallpaperCleanProcess
+  [WallpaperCleanProcess]::MatchesAppLink($Path,$Package.PackageFamilyName,$Package.AppUserModelId,$Package.Executable)
+}){
+  $aliases=@(foreach($extension in $Main.Extensions.Extension){
+    if($extension.Category -cne 'windows.appExecutionAlias'){continue}
+    if($extension.Executable -and $extension.Executable.Replace('/','\') -ine $Main.Executable.Replace('/','\')){continue}
+    foreach($item in $extension.AppExecutionAlias.ExecutionAlias){[string]$item.Alias}
+  })
+  if(!$aliases.Count){return @{state='missing'}}
+  if($aliases.Count -ne 1){return @{state='ambiguous'}}
+  if($aliases[0] -notmatch '\A[a-z0-9][a-z0-9._-]*\.exe\z'){return @{state='invalid'}}
+  $file=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) ('Microsoft\WindowsApps\'+$aliases[0])
+  try{if(& $Verify $file $Install){return @{state='verified';path=$file}}}catch{}
+  return @{state='unverified'}
+}
+
+function Get-WallpaperAppIdentity($Process,$Codex) {
+  Import-WallpaperCleanProcess
+  $package=$appId=$null
+  $packageCode=[WallpaperCleanProcess]::AppIdentity($Process.Handle,$true,[ref]$package)
+  $appCode=[WallpaperCleanProcess]::AppIdentity($Process.Handle,$false,[ref]$appId)
+  [ordered]@{packageCode=$packageCode;appCode=$appCode;packageMatches=($packageCode -eq 0 -and $package -ceq $Codex.PackageFullName);appMatches=($appCode -eq 0 -and $appId -ceq $Codex.AppUserModelId)}
+}
+
 function Get-WallpaperCodexInstalls {
   # App and Skydive can share ChatGPT.exe. Select the main activation ID
   # before the upstream converter checks executable uniqueness and identity.
@@ -22,13 +49,39 @@ function Get-WallpaperCodexInstalls {
     if($main.Count -ne 1){continue}
     $view=@{Package=@{Applications=@{Application=$main}}}
     $install=ConvertTo-DreamSkinCodexInstall -Package $package -Manifest $view
-    if($null -ne $install){$install}
+    if($null -ne $install){
+      $install | Add-Member NoteProperty AppAlias (Resolve-WallpaperAppAlias $main[0] $install)
+      $install
+    }
   }
 }
 function Get-WallpaperRegisteredCodex {
   $installed=@(Get-WallpaperCodexInstalls | Where-Object {$_.PackageFamilyName -ceq 'OpenAI.Codex_2p2nqsd0c76g0' -and $_.SignatureKind -eq 'Store'})
   if(-not $installed.Count){throw 'The verified official OpenAI.Codex package is not installed for this user.'}
   return $installed[0]
+}
+function Assert-WallpaperCurrentEntry($Codex,[switch]$UseAppAlias) {
+  $current=Get-WallpaperRegisteredCodex
+  if($current.PackageFullName -cne $Codex.PackageFullName -or $current.Executable -ine $Codex.Executable -or
+     $current.AppUserModelId -cne $Codex.AppUserModelId){throw 'Codex 登记版本或主入口已变更，已停止接入并保留客户端。'}
+  if($UseAppAlias -and ($current.AppAlias.state -ne 'verified' -or $Codex.AppAlias.state -ne 'verified' -or
+     !$current.AppAlias.path -or $current.AppAlias.path -ine $Codex.AppAlias.path)){
+    throw '无法确认官方 Codex 主应用的执行别名。可从开始菜单打开官方应用，壁纸连接可能不可用。'
+  }
+}
+function Test-WallpaperLaunchOwner($Candidate,$Request,[long]$NotBefore,[int]$Port,$Codex){
+  if(!$Candidate -or !$Request -or $Candidate.CreationDate.ToUniversalTime().Ticks -lt $NotBefore -or
+    $Candidate.ExecutablePath -ine $Codex.Executable -or $Candidate.SessionId -ne $Request.SessionId -or
+    $Candidate.CommandLine -match '--type=|--monitor-self'){return $false}
+  if($Candidate.ProcessId -eq $Request.Id){return [math]::Abs($Candidate.CreationDate.ToUniversalTime().Ticks-$Request.StartTime.ToUniversalTime().Ticks) -le 10}
+  # Keep the intermediary process handle pinned. A concurrent manual launch
+  # with the same executable and a newer timestamp is insufficient evidence.
+  if($Candidate.ParentProcessId -ne $Request.Id -or
+    $Candidate.CreationDate.ToUniversalTime().Ticks+10 -lt $Request.StartTime.ToUniversalTime().Ticks){return $false}
+  foreach($argument in Get-WallpaperDebugArguments $Port){
+    if($Candidate.CommandLine -notmatch ('(?:^|\s)"?'+[regex]::Escape($argument)+'"?(?=\s|$)')){return $false}
+  }
+  return $true
 }
 function Set-WallpaperTrustedPackageRoots([object[]]$Installs) {
   $script:WallpaperTrustedPackageRoots=@($Installs | Where-Object {$_.PackageFamilyName -ceq 'OpenAI.Codex_2p2nqsd0c76g0' -and $_.SignatureKind -eq 'Store'} | ForEach-Object {[IO.Path]::GetFullPath((Split-Path -Parent $_.PackageRoot)).TrimEnd('\')} | Select-Object -Unique)
@@ -239,13 +292,6 @@ function Wait-WallpaperStartupDrain {
     & $Pause
   }
 }
-function Get-WallpaperFailureRecovery {
-  param([bool]$CreatedVerifiedClient,[object[]]$Remaining=@())
-  if($Remaining.Count){return 'existing-client-preserved'}
-  if($CreatedVerifiedClient){return 'reopen-normal-client'}
-  return 'no-client-started-before-failure'
-}
-
 function Get-WallpaperCdpProbePorts([string]$Root) {
   $ports=@()
   foreach($name in @('cdp-endpoint.json','runtime-status.json')){

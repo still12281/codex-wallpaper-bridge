@@ -28,6 +28,35 @@ public static class WallpaperCleanProcess {
  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
  [DllImport("kernel32.dll",SetLastError=true)] static extern uint ResumeThread(IntPtr thread);
  [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr process,uint code);
+ [DllImport("kernel32.dll",SetLastError=true)]
+ static extern bool DeviceIoControl(IntPtr file,uint control,IntPtr input,int inputLength,byte[] output,int capacity,out int length,IntPtr overlapped);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+ static extern int GetPackageFullName(IntPtr process,ref uint length,StringBuilder name);
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+ static extern int GetApplicationUserModelId(IntPtr process,ref uint length,StringBuilder name);
+ public static int AppIdentity(IntPtr handle,bool package,out string value){
+  uint length=1024;var text=new StringBuilder((int)length);
+  int result=package?GetPackageFullName(handle,ref length,text):GetApplicationUserModelId(handle,ref length,text);
+  value=result==0?text.ToString():null;
+  return result;
+ }
+ public static bool MatchesAppLink(string file,string family,string appId,string executable){
+  // Open the alias itself (FILE_FLAG_OPEN_REPARSE_POINT). A normal file or
+  // symbolic link in the WindowsApps directory must never become an entry.
+  var security=new SecurityAttributes();security.size=Marshal.SizeOf(security);
+  var h=CreateFile(file,0,1,ref security,3,0x00200000,IntPtr.Zero);
+  if(h==new IntPtr(-1))return false;
+  try{
+   var data=new byte[16384];int size;
+   if(!DeviceIoControl(h,0x900a8,IntPtr.Zero,0,data,data.Length,out size,IntPtr.Zero)||
+      size<12||BitConverter.ToUInt32(data,0)!=0x8000001b||BitConverter.ToUInt16(data,4)!=size-8||(size&1)!=0)return false;
+   // IO_REPARSE_TAG_APPEXECLINK has a DWORD followed by variable length
+   // strings. Fail closed on an unknown mapping, including an alternate app.
+   var fields=Encoding.Unicode.GetString(data,12,size-12).Split('\0');
+   return fields.Length>=4&&fields[0]==family&&fields[1]==appId&&
+    String.Equals(fields[2],executable,StringComparison.OrdinalIgnoreCase);
+  }finally{CloseHandle(h);}
+ }
 
  public static string Quote(string value) {
   if(value==null||value.IndexOf('\0')>=0)throw new ArgumentException("Invalid process argument");

@@ -828,8 +828,8 @@
     },
     {
       "path": "test/launch-policy.ps1",
-      "utf8Bytes": 9611,
-      "sha256": "e9a2b3c3a880c07599b54a2a5749c4ebe1f520c791a4db71f9e54b2693830ef8"
+      "utf8Bytes": 11285,
+      "sha256": "a4c6bc9ce36cef238659aa72b5471f8c7b16c1dfadaba0033a93ea12844ca5e4"
     },
     {
       "path": "test/launcher-runtime.ps1",
@@ -993,8 +993,8 @@
     },
     {
       "path": "test/startup-shutdown.ps1",
-      "utf8Bytes": 8733,
-      "sha256": "22c652c793f0626fef437f7538ce3fa6187ce0919e7d978f1316fb49a89b4d03"
+      "utf8Bytes": 9862,
+      "sha256": "c118265e838561f165529dd006cd2af3b41656552914a5a6f512d8ce3daf7309"
     },
     {
       "path": "test/startup-support.ps1",
@@ -1273,13 +1273,13 @@
     },
     {
       "path": "windows/CleanProcess.cs",
-      "utf8Bytes": 7581,
-      "sha256": "7f852c1cafd7bc0d2ea5ca505d060945724a90865a730e7ed863b219d02d12c3"
+      "utf8Bytes": 9505,
+      "sha256": "d2d6a7f1668940de9a45a89d300c46affb0f1c43208f8176adc5cdd8aa806703"
     },
     {
       "path": "windows/CleanProcess.ps1",
-      "utf8Bytes": 1397,
-      "sha256": "a441e8517489e94804aaf4e2fa45a80ffe1d56efb41117ccb4dfc89a54054235"
+      "utf8Bytes": 1052,
+      "sha256": "f034d0e343df80b1cc3e7af26a2b496046502e40a72dca80cad06031dd86c2a1"
     },
     {
       "path": "windows/ClientWindow.cs",
@@ -1318,8 +1318,8 @@
     },
     {
       "path": "windows/LaunchPolicy.ps1",
-      "utf8Bytes": 27714,
-      "sha256": "19b302c0280f307a68326055cfa0a08c7ee5ff0bdbaa29722a2863f425593083"
+      "utf8Bytes": 30938,
+      "sha256": "8f56a8d002d6b167127aac00fddf6d5ff5a7a217eabc8fa7864b27426cf29182"
     },
     {
       "path": "windows/LoginStartup.ps1",
@@ -1383,8 +1383,8 @@
     },
     {
       "path": "windows/Start-CodexWallpaper.ps1",
-      "utf8Bytes": 28870,
-      "sha256": "2154e027ad62bf6d4294cee331871af7ce92205a8e5b7be1491d32cba384f227"
+      "utf8Bytes": 27059,
+      "sha256": "649455e4dfa8f283b2f85dd3712a0d624b05369722a37c8e43af4c23a6d293a2"
     },
     {
       "path": "windows/Start-ExternalApp.ps1",
