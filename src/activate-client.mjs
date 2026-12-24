@@ -40,11 +40,12 @@ if(!target){
   if(waitVisible){
    // A registered launch request can finish asynchronously. Do not replay
    // the old message or navigate the view while waiting for the same page.
-   const deadline=performance.now()+4000;
+   const deadline=performance.now()+5500;
    for(;;){
-    const visible=await c.evaluate("location.href==='app://-/index.html'&&!document.hidden");
-    if(visible===true)break;
-    if(performance.now()>=deadline)throw Error('Codex main view remained hidden after package activation');
+    const check=await c.call('Runtime.evaluate',{expression:"location.href==='app://-/index.html'&&!document.hidden",returnByValue:true},undefined,Math.max(100,deadline-performance.now()));
+    if(check.exceptionDetails)throw Error('Codex main view could not be checked');
+    if(check.result?.value===true)break;
+    if(performance.now()>=deadline){process.exitCode=4;throw Error('Codex main view remained hidden after package activation');}
     await sleep(100);
    }
    nativeRestore={transport:'package-launch',hidden:false};

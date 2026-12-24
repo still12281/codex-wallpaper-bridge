@@ -35,6 +35,7 @@ internal static class CodexEntry {
  static bool TryWarm(string root,bool inspect,out string binding,bool visibleOnly=false){
   binding=null;bool attempted=false,foregroundGranted=false;int foregroundGrantError=0,verifiedPid=0;long verifiedHandle=0;var clock=Stopwatch.StartNew();
   string activationMode="inspection",restoreTransport=null;
+  bool requested=false;
   int exitWaitBudgetMs=0;double exitCheckMs=0;
   double identityMs=0,restoreMs=0,foregroundMs=0,windowWaitMs=0;
   try{
@@ -52,17 +53,20 @@ internal static class CodexEntry {
     string verifiedBinding=String.Format(System.Globalization.CultureInfo.InvariantCulture,"{0}:{1}:{2}:{3}:{4}:{5}:{6}",pid,ticks,handle,cookie,port,browser,mainTarget);
     identityMs=clock.Elapsed.TotalMilliseconds;
     if(!inspect){
-     bool visible=WindowShown(handle);
+     bool visible=WindowShown(handle)&&!ReportedHidden(root,browser,mainTarget);
      if(visibleOnly&&!visible)return false;
      attempted=true;
      if(visible){
       activationMode="native-visible-window";
      }else{
-      activationMode="codex-native-show-bridge";
+      activationMode="verified-window-restore";
       foregroundGranted=AllowSetForegroundWindow(pid);if(!foregroundGranted)foregroundGrantError=Marshal.GetLastWin32Error();
       var restoreClock=Stopwatch.StartNew();
-      try{restoreTransport=ShowCurrentMain(root,port,browser,mainTarget,handle,pid,executable,ticks,cookie);}
+      try{restoreTransport=ShowCurrentMain(root,port,browser,mainTarget,handle,pid,executable,ticks,cookie,ref requested);}
       catch(Exception){
+       // The registered application has already received this click. Never
+       // repeat it via the bootstrap, even if the renderer is slow or exits.
+       if(requested)throw;
        if(p.WaitForExit(250))return false;
        if(!WallpaperClientWindow.Bound(handle,pid,cookie))throw;
        // A visible frame alone cannot confirm that the renderer resumed.
@@ -75,22 +79,29 @@ internal static class CodexEntry {
      foregroundMs=foregroundClock.Elapsed.TotalMilliseconds;
      // The native bridge already acknowledged the hidden page's restore.
      // Keep the existing exit-race fallback for a window merely found visible.
-     exitWaitBudgetMs=visible?250:0;
+     exitWaitBudgetMs=visible?100:0;
      double beforeExitCheck=clock.Elapsed.TotalMilliseconds;
-     if(p.WaitForExit(exitWaitBudgetMs))return false;
+     if(p.WaitForExit(exitWaitBudgetMs)){
+      if(requested)throw new IOException("Codex 在恢复显示期间退出。");
+      return false;
+     }
      exitCheckMs=clock.Elapsed.TotalMilliseconds-beforeExitCheck;
      if(!visible){
       var wait=Stopwatch.StartNew();
-      while(!WindowShown(handle)&&wait.ElapsedMilliseconds<350){if(p.WaitForExit(25))return false;}
+      while(!WindowShown(handle)&&wait.ElapsedMilliseconds<350){if(p.WaitForExit(25))break;}
       windowWaitMs=wait.Elapsed.TotalMilliseconds;
      }
      if(!WindowShown(handle)){
+      if(requested)throw new IOException("Codex 已收到唤回请求，但主窗口尚未显示。");
       if(visible)return false; // The window was withdrawn while accepting the click.
       if(!WallpaperClientWindow.Bound(handle,pid,cookie))throw new IOException("Codex 主窗口绑定已变化，已保留客户端。");
       binding=verifiedBinding;return false;
      }
     }
-    p.Refresh();if(p.HasExited)return false;
+    p.Refresh();if(p.HasExited){
+     if(requested)throw new IOException("Codex 在恢复显示期间退出。");
+     return false;
+    }
     if(!WallpaperClientWindow.Bound(handle,pid,cookie))throw new IOException("唤回期间主窗口身份发生变化，现有客户端已保留。");
     bool needsRepair=true;
     try{var state=Read(root,"runtime-status.json");double age=(DateTimeOffset.UtcNow-DateTimeOffset.Parse((string)state["updatedAt"])).TotalSeconds;string phase=Convert.ToString(state["phase"]);needsRepair=age<0||age>12||Convert.ToString(state["browserId"])!=browser||Convert.ToInt32(state["cdpPort"])!=port||Array.IndexOf(new[]{"background-rendered","background-disabled","realtime-capture-active","realtime-capture-paused"},phase)<0;
@@ -107,6 +118,17 @@ internal static class CodexEntry {
   }catch(Exception error){if(attempted){try{var failed=new System.Collections.Generic.Dictionary<string,object>{{"kind","native-existing-main-window"},{"activationResult","failed"},{"clientPreserved",true},{"rootPid",verifiedPid},{"handle",verifiedHandle},{"foregroundPermissionGranted",foregroundGranted},{"foregroundPermissionError",foregroundGrantError},{"visible",WallpaperClientWindow.Visible(verifiedHandle)},{"minimized",WallpaperClientWindow.Minimized(verifiedHandle)},{"foreground",WallpaperClientWindow.Foreground(verifiedHandle)},{"error",error.Message},{"elapsedMs",clock.Elapsed.TotalMilliseconds},{"checkedAt",DateTimeOffset.UtcNow.ToString("o")}};File.WriteAllText(Path.Combine(root,"activation-status.json"),new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(failed));}catch{}throw;}return false;}
  }
  static bool WindowShown(long handle){return WallpaperClientWindow.Visible(handle)&&!WallpaperClientWindow.Minimized(handle);}
+ static bool ReportedHidden(string root,string browser,string target){
+  try{
+   var status=Read(root,"runtime-status.json");
+   if(Convert.ToString(status["browserId"])!=browser)return false;
+   foreach(var item in (System.Collections.IEnumerable)status["targets"]){
+    var page=item as Dictionary<string,object>;
+    if(page!=null&&Convert.ToString(page["targetId"])==target&&Convert.ToBoolean(page["hidden"]))return true;
+   }
+  }catch{}
+  return false;
+ }
  static Dictionary<string,object> CdpCall(ClientWebSocket socket,int id,string method,object parameters,string session,CancellationToken cancel){
   var json=new System.Web.Script.Serialization.JavaScriptSerializer();
   var request=new Dictionary<string,object>{{"id",id},{"method",method},{"params",parameters}};
@@ -128,7 +150,7 @@ internal static class CodexEntry {
    }
   }
  }
- static string ShowCurrentMain(string root,int port,string browser,string mainTarget,long handle,int pid,string executable,long ticks,long cookie){
+ static string ShowCurrentMain(string root,int port,string browser,string mainTarget,long handle,int pid,string executable,long ticks,long cookie,ref bool requested){
   bool dispatched=false;
   try{
    using(var socket=new ClientWebSocket())
@@ -139,28 +161,39 @@ internal static class CodexEntry {
     var target=(Dictionary<string,object>)CdpCall(socket,1,"Target.getTargetInfo",new{targetId=mainTarget},null,setup.Token)["targetInfo"];
     if((string)target["type"]!="page"||(string)target["url"]!="app://-/index.html")throw new IOException("The bound target is not the Codex main view");
     string session=(string)CdpCall(socket,2,"Target.attachToTarget",new{targetId=mainTarget,flatten=true},null,setup.Token)["sessionId"];
-    // A minimized client can ignore the legacy view message. Restore the
-    // verified HWND first and require acknowledgement from the same renderer.
+    // SW_SHOW alone can expose a frozen compositor surface after close-to-tray.
+    // Only restore a minimized or already shown HWND directly. A hidden app
+    // needs its own show event before Windows is asked to bring it forward.
     dispatched=true;
-    WallpaperClientWindow.Activate(handle,pid,executable,ticks,cookie);
-    restore.CancelAfter(2000);
-    const string visible=@"(async()=>{
+    bool tray=!WallpaperClientWindow.Visible(handle)&&!WallpaperClientWindow.Minimized(handle);
+    if(!tray)WallpaperClientWindow.Activate(handle,pid,executable,ticks,cookie);
+    const string visible=@"(async delay=>{
+      if(location.href!=='app://-/index.html')return false;
       if(document.hidden)await new Promise(resolve=>{
        const finish=()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',changed);resolve();};
        const changed=()=>{if(!document.hidden)finish();};
-       const timer=setTimeout(finish,350);document.addEventListener('visibilitychange',changed);changed();
+       const timer=setTimeout(finish,delay);document.addEventListener('visibilitychange',changed);changed();
       });
-      return location.href==='app://-/index.html'&&!document.hidden;})()";
-    var check=CdpCall(socket,3,"Runtime.evaluate",new{expression=visible,awaitPromise=true,returnByValue=true},session,restore.Token);
-    if(!check.ContainsKey("exceptionDetails")&&Convert.ToBoolean(((Dictionary<string,object>)check["result"])["value"])&&WindowShown(handle))return "bound-native-window";
+      return location.href==='app://-/index.html'&&!document.hidden;})";
+    if(!tray){
+     restore.CancelAfter(1500);
+     var check=CdpCall(socket,3,"Runtime.evaluate",new{expression=visible+"(120)",awaitPromise=true,returnByValue=true},session,restore.Token);
+     restore.CancelAfter(Timeout.Infinite);
+     if(!check.ContainsKey("exceptionDetails")&&Convert.ToBoolean(((Dictionary<string,object>)check["result"])["value"])&&WindowShown(handle))return "bound-native-window";
+    }
     if(!WallpaperClientWindow.Bound(handle,pid,cookie))throw new IOException("Codex 主窗口绑定已变化。");
-    const string show=@"(async()=>{if(location.href!=='app://-/index.html'||typeof window.electronBridge?.sendMessageFromView!=='function')throw Error('Codex window bridge unavailable');
-      await window.electronBridge.sendMessageFromView({type:'open-current-main-window',stealFocus:true});
-      if(document.hidden)await new Promise(resolve=>{const finish=()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',changed);resolve();};const changed=()=>{if(!document.hidden)finish();};const timer=setTimeout(finish,600);document.addEventListener('visibilitychange',changed);changed();});
-      return !document.hidden;})()";
-    var result=CdpCall(socket,4,"Runtime.evaluate",new{expression=show,awaitPromise=true,returnByValue=true},session,restore.Token);
+    // Check the app link against the running executable without executing it.
+    // A changed or disabled registration is rechecked by the full bootstrap.
+    const string family="OpenAI.Codex_2p2nqsd0c76g0",appId=family+"!App";
+    string alias=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Microsoft\WindowsApps\chatgpt-desktop.exe");
+    if(!WallpaperCleanProcess.MatchesAppLink(alias,family,appId,executable))throw new IOException("Codex 登记入口需要复核。");
+    if(!WallpaperClientWindow.Bound(handle,pid,cookie))throw new IOException("Codex 主窗口绑定已变化。");
+    requested=true;
+    WallpaperClientWindow.RequestShow(appId);
+    restore.CancelAfter(6000);
+    var result=CdpCall(socket,4,"Runtime.evaluate",new{expression=visible+"(5500)",awaitPromise=true,returnByValue=true},session,restore.Token);
     if(result.ContainsKey("exceptionDetails")||!Convert.ToBoolean(((Dictionary<string,object>)result["result"])["value"]))throw new IOException("Codex 主页面未完成内部显示恢复。");
-    return "direct-browser-cdp";
+    return "registered-main-window";
    }
   }catch(Exception error){
    if(dispatched)throw new IOException("Codex 内部显示状态未及时恢复。",error);

@@ -63,6 +63,9 @@ $restore=[scriptblock]::Create($restoreBranch.Extent.Text)
   function Invoke-FixtureProbe {$events.Add(($args -join ' '))}
   & $restore
   Assert-Handoff (($events -join ',') -ceq 'before-package-restore,codex://launch,fixture.mjs --cdp-port 9335 --main-target AAA1 --wait-visible --no-wait') 'Unverified or repeated restore'
+  $events.Clear();$RestoreBinding='verified-but-document-hidden'
+  & $restore
+  Assert-Handoff (($events -join ',') -ceq 'before-package-restore,codex://launch,fixture.mjs --cdp-port 9335 --main-target AAA1 --wait-visible --no-wait') 'Bound renderer recovery depended on native visibility'
   foreach($failure in 'changed','exited'){
     $events.Clear();$page.id=if($failure -eq 'changed'){'BAD'}else{$restoreTarget}
     $taskVerifiedRoot.HasExited=$failure -eq 'exited'

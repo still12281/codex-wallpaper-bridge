@@ -353,8 +353,8 @@
     },
     {
       "path": "src/activate-client.mjs",
-      "utf8Bytes": 4404,
-      "sha256": "e5172286214482e539fab699da81247849cc94305e99cd9b848e999bb9270124"
+      "utf8Bytes": 4616,
+      "sha256": "6fdc60b792cd6a56c9e64abae58d4791dd77f921ee14fdfabba7417fe9567545"
     },
     {
       "path": "src/adaptive-playback.mjs",
@@ -738,8 +738,8 @@
     },
     {
       "path": "test/entry-window-dispatch.ps1",
-      "utf8Bytes": 11809,
-      "sha256": "f4ed9bcf9944b15af2ee5a61f70343f26c67ff6549c64df17ef6d9c87b8024c4"
+      "utf8Bytes": 13192,
+      "sha256": "77b38f44906d08f4fe56b24e0954710be4dec4fc0219afb320fbbc4f66e2e033"
     },
     {
       "path": "test/fixtures/activate-codex.ps1",
@@ -748,8 +748,8 @@
     },
     {
       "path": "test/fixtures/launcher-cdp.mjs",
-      "utf8Bytes": 2762,
-      "sha256": "74bce7d04a3ee74a23886360875c9eee7282eb1db4401aea7064069179cd11c3"
+      "utf8Bytes": 2656,
+      "sha256": "c80153cb69c48c1d96c78ca130d36e652f08268c5224ea6ff11c6dddb97de616"
     },
     {
       "path": "test/fixtures/quiet-audio.mjs",
@@ -773,8 +773,8 @@
     },
     {
       "path": "test/host-handoff.ps1",
-      "utf8Bytes": 8178,
-      "sha256": "923b5021461ba3ac1477ef4556d8253287ccca034fe47d3399bc9af4ab122705"
+      "utf8Bytes": 8468,
+      "sha256": "398c1398d1dce89b64b75ec5e4b72c54ec4dbaff68033e2a61f8e5ecd02395e4"
     },
     {
       "path": "test/import-cancellation.test.mjs",
@@ -1283,13 +1283,13 @@
     },
     {
       "path": "windows/ClientWindow.cs",
-      "utf8Bytes": 5417,
-      "sha256": "b892c4088cb80157f7e610e3a5d010b701eb15da8b7a54d2d74a060851b696dc"
+      "utf8Bytes": 6318,
+      "sha256": "fb490b04228fd7b93ec3f867c1508fb12d3d54450a784f2d299cdea544023726"
     },
     {
       "path": "windows/CodexEntry.cs",
-      "utf8Bytes": 25380,
-      "sha256": "b5ad4476efdcc0b93d476701c93ca4f59669298634235fa4b325a3cd77e131f8"
+      "utf8Bytes": 26837,
+      "sha256": "b39ee3664c022a98768f4090410495c3e1a04e58fa1b4785ad7d53a78604605e"
     },
     {
       "path": "windows/FastTcp.ps1",
@@ -1383,8 +1383,8 @@
     },
     {
       "path": "windows/Start-CodexWallpaper.ps1",
-      "utf8Bytes": 28138,
-      "sha256": "14a851d6c5b37776d4fb6d19c0343c0702215de8161c5952bb1d9da8616f1a99"
+      "utf8Bytes": 28265,
+      "sha256": "8221ecf028e4030e931a86dcebba0d1497d038acfcc4fc517cb8bcd929ade273"
     },
     {
       "path": "windows/Start-ExternalApp.ps1",

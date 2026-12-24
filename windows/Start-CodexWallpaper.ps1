@@ -272,18 +272,20 @@ try {
       # navigation-free launch to the verified Store package only on a click.
       Confirm-TaskKnownEndpoint 'before-package-restore'
       if($restoreTarget -notmatch '^[a-f0-9]+$' -or -not @((Get-DreamSkinCdpTargets -Port $taskPort) | Where-Object {$_.id -ceq $restoreTarget -and $_.url -ceq 'app://-/index.html' -and $_.type -eq 'page'}).Count -or $taskVerifiedRoot.HasExited){throw '主页面已变化，已停止唤回。'}
-      if(-not $RestoreBinding -or -not [WallpaperClientWindow]::Visible($taskEndpoint.Handle) -or [WallpaperClientWindow]::Minimized($taskEndpoint.Handle)){
-        $taskStatus.reactivationPid=Start-DreamSkinCodex -Codex $taskCodex -Arguments @('codex://launch')
-      }
+      # A visible native frame can still contain a hidden Electron document.
+      # A bound fallback means that the direct path did not dispatch a launch.
+      $taskStatus.reactivationPid=Start-DreamSkinCodex -Codex $taskCodex -Arguments @('codex://launch')
       $taskActivationResult=& $taskNode $activationScript @activationArgs --main-target $restoreTarget --wait-visible --no-wait
     }
-    if($LASTEXITCODE -ne 0){throw '未找到可唤回的 Codex 主页面，已有客户端已保留。'}
+    if($LASTEXITCODE -eq 2){throw '原 Codex 主页面已不存在，已有客户端已保留。'}
+    if($LASTEXITCODE -eq 4){throw 'Codex 主页面仍处于隐藏状态，已有客户端已保留。'}
+    if($LASTEXITCODE -ne 0){throw '未能确认 Codex 页面响应，已有客户端已保留。'}
     # activate-client already verifies the exact app target and BrowserId; bind
     # its result back to the retained root without repeating CIM discovery.
     Confirm-TaskKnownEndpoint 'after-activation'
     $taskMain=$taskActivationResult|ConvertFrom-Json
     if($restoreTarget -and ($taskMain.mainTarget -cne $restoreTarget -or $taskMain.nativeRestore.hidden -ne $false)){throw '未确认原页面恢复显示，已保留客户端。'}
-    if($restoreTarget){$taskStatus.restoreTransport=if($taskStatus.reactivationPid){'package-launch'}else{'delayed-visibility'}}
+    if($restoreTarget){$taskStatus.restoreTransport='package-launch'}
     $taskStatus.mainTargetId=$taskMain.mainTarget
     $boundWindow=if($RestoreBinding){$taskEndpoint}
     $taskStatus.nativeActivation=& (Join-Path $PSScriptRoot 'Activate-ClientWindow.ps1') -Root $taskRoot -ClientId $taskStatus.debugRootPid -StartedAt $taskStatus.rootStartedAtUtc -Executable $taskStatus.rootExecutable -BrowserId $taskIdentity.BrowserId -MainTarget $taskMain.mainTarget -GeometryJson ($taskMain.geometry|ConvertTo-Json -Compress) -BoundWindow $boundWindow

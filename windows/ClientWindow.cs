@@ -1,5 +1,19 @@
 using System;using System.Diagnostics;using System.Runtime.InteropServices;using System.Text;using System.Collections.Generic;
 public static class WallpaperClientWindow {
+ [ComImport,Guid("2e941141-7f97-4756-ba1d-9decde894a3d"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+ interface IApplicationActivationManager {
+  [PreserveSig]int ActivateApplication([MarshalAs(UnmanagedType.LPWStr)]string appId,[MarshalAs(UnmanagedType.LPWStr)]string arguments,uint options,out uint pid);
+ }
+ [ComImport,Guid("45ba127d-10a8-46ea-8ab7-56ea9078943c")]class ApplicationActivationManager {}
+ public static void RequestShow(string appId){
+  if(appId!="OpenAI.Codex_2p2nqsd0c76g0!App")throw new ArgumentException("Unexpected Codex activation ID");
+  var manager=(IApplicationActivationManager)new ApplicationActivationManager();
+  try{
+   uint pid;
+   Marshal.ThrowExceptionForHR(manager.ActivateApplication(appId,"codex://launch",0,out pid));
+   if(pid==0)throw new InvalidOperationException("No Codex activation process");
+  }finally{Marshal.FinalReleaseComObject(manager);}
+ }
  [StructLayout(LayoutKind.Sequential)]struct Rect{public int left,top,right,bottom;}
  delegate bool Callback(IntPtr h,IntPtr l);
  [DllImport("user32.dll")]static extern bool EnumWindows(Callback cb,IntPtr l);

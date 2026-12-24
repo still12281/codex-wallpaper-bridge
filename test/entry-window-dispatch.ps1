@@ -6,6 +6,7 @@ $windows=Join-Path $PSScriptRoot '../windows'
 $suffix=[guid]::NewGuid().ToString('N')
 $source=[IO.File]::ReadAllText((Join-Path $windows 'CodexEntry.cs'))
 $source=$source.Replace('Entry.9335',"Entry.$suffix").Replace('Entry.Pending.9335',"Entry.Pending.$suffix")
+$source=$source.Replace('WallpaperCleanProcess.MatchesAppLink(alias,family,appId,executable)','WallpaperClientWindow.Registered()')
 $entrySource=Join-Path $root 'CodexEntry.cs'
 [IO.File]::WriteAllText($entrySource,$source,[Text.UTF8Encoding]::new($true))
 
@@ -27,12 +28,19 @@ internal static class WallpaperClientWindow {
   var showMarker=Environment.GetEnvironmentVariable("CWB_FIXTURE_SHOWN_MARKER");
   return string.IsNullOrEmpty(showMarker)||File.Exists(showMarker);
  }
- internal static bool Minimized(long h){return false;}
+ internal static bool Minimized(long h){return !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CWB_FIXTURE_NATIVE"))&&!Visible(h);}
+ internal static bool Registered(){return Environment.GetEnvironmentVariable("CWB_FIXTURE_REGISTERED")=="yes";}
+ internal static void RequestShow(string appId){
+  if(!Registered()||appId!="OpenAI.Codex_2p2nqsd0c76g0!App")throw new InvalidOperationException("Unverified activation");
+  File.AppendAllText(Environment.GetEnvironmentVariable("CWB_FIXTURE_SHOWN_MARKER"),"direct");
+ }
  internal static bool Foreground(long h){return true;}
  internal static void Activate(long h,int p,string exe,long ticks,long c){
-  if(!Bound(h,p,c)||Visible(h))throw new InvalidOperationException("Invalid native restore");
+  if(!Bound(h,p,c))throw new InvalidOperationException("Invalid native restore");
+  if(Visible(h))return;
   var native=Environment.GetEnvironmentVariable("CWB_FIXTURE_NATIVE");
   if(!string.IsNullOrEmpty(native))File.WriteAllText(native,"native");
+  else throw new InvalidOperationException("A tray window must be restored by the app");
  }
 }
 namespace CodexWallpaperBridge {
@@ -115,7 +123,7 @@ try{
     [IO.File]::WriteAllText((Join-Path $root 'runtime-status.json'),($runtime|ConvertTo-Json))
     Invoke-FixtureEntry
     $restored=Get-Content -LiteralPath (Join-Path $root 'activation-status.json') -Raw|ConvertFrom-Json
-    if($restored.activationMode -ne 'codex-native-show-bridge' -or $restored.repairNeeded -or $restored.exitWaitBudgetMs -ne 0){throw 'Acknowledged healthy restore used the fixed exit wait or invoked repair'}
+    if($restored.activationMode -ne 'verified-window-restore' -or $restored.repairNeeded -or $restored.exitWaitBudgetMs -ne 0){throw 'Acknowledged healthy restore used the fixed exit wait or invoked repair'}
     Write-Output ('PASS: acknowledged restore exit check {0:F1} ms; fixture entry {1:F1} ms.' -f $restored.exitCheckMs,$restored.elapsedMs)
     $socketInfo=[Diagnostics.ProcessStartInfo]::new($entryInfo.Environment['CODEX_WALLPAPER_NODE'])
     $socketInfo.UseShellExecute=$false;$socketInfo.CreateNoWindow=$true
@@ -130,22 +138,31 @@ try{
         Start-Sleep -Milliseconds 20
       }
       $endpoint.port=[int][IO.File]::ReadAllText($socketReady)
+      $entryInfo.Environment['CWB_FIXTURE_REGISTERED']='yes'
       $runtime.cdpPort=$endpoint.port;$runtime.updatedAt=[DateTimeOffset]::UtcNow.ToString('o')
       [IO.File]::WriteAllText((Join-Path $root 'cdp-endpoint.json'),($endpoint|ConvertTo-Json))
       [IO.File]::WriteAllText((Join-Path $root 'runtime-status.json'),($runtime|ConvertTo-Json))
       Invoke-FixtureEntry
       $direct=Get-Content -LiteralPath (Join-Path $root 'activation-status.json') -Raw|ConvertFrom-Json
-      if($direct.restoreTransport -ne 'direct-browser-cdp' -or $direct.repairNeeded -or [IO.File]::ReadAllText($entryInfo.Environment['CWB_FIXTURE_SHOWN_MARKER']) -ne 'direct'){throw 'Direct restore did not dispatch via the verified browser socket'}
-      Write-Output ('PASS: direct browser CDP {0:F1} ms; fixture entry {1:F1} ms.' -f $direct.timingMs.nativeRestore,$direct.elapsedMs)
-      # Simulate an acknowledged but ignored legacy display message. The
-      # fixture bootstrap only records the binding, never activates an app.
+      if($direct.restoreTransport -ne 'registered-main-window' -or $direct.repairNeeded -or [IO.File]::ReadAllText($entryInfo.Environment['CWB_FIXTURE_SHOWN_MARKER']) -ne 'direct'){throw 'Tray restore did not dispatch exactly once to the registered app'}
+      Write-Output ('PASS: registered tray restore {0:F1} ms; fixture entry {1:F1} ms.' -f $direct.timingMs.nativeRestore,$direct.elapsedMs)
+      # The native surface is already visible while the host and renderer
+      # still report hidden. Do not accept it as a healthy visible window.
+      $runtime.targets=@(@{targetId='A11';hidden=$true})
+      [IO.File]::WriteAllText((Join-Path $root 'runtime-status.json'),($runtime|ConvertTo-Json))
       [IO.File]::WriteAllText(($socketReady+'.hidden'),'yes')
+      Invoke-FixtureEntry
+      if([IO.File]::ReadAllText($entryInfo.Environment['CWB_FIXTURE_SHOWN_MARKER']) -ne 'directdirect'){throw 'Hidden document was left behind a visible HWND'}
+      $runtime.targets=@()
+      [IO.File]::WriteAllText((Join-Path $root 'runtime-status.json'),($runtime|ConvertTo-Json))
+      # A minimized window can be restored without starting a second instance.
       $entryInfo.Environment['CWB_FIXTURE_NATIVE']=$socketReady+'.native'
       $entryInfo.Environment['CWB_FIXTURE_SHOWN_MARKER']=$socketReady+'.native'
       Invoke-FixtureEntry
       $native=Get-Content -LiteralPath (Join-Path $root 'activation-status.json') -Raw|ConvertFrom-Json
       if($native.restoreTransport -ne 'bound-native-window' -or !$native.visible -or $native.minimized){throw 'Native restore did not confirm the original renderer'}
       [void]$entryInfo.Environment.Remove('CWB_FIXTURE_NATIVE')
+      [void]$entryInfo.Environment.Remove('CWB_FIXTURE_REGISTERED')
       $entryInfo.Environment['CWB_FIXTURE_SHOWN_MARKER']=Join-Path $root 'still-hidden'
       [IO.File]::WriteAllText((Join-Path $helperRoot 'windows/start.ps1'),@'
 param([string]$RestoreBinding)
@@ -155,7 +172,7 @@ param([string]$RestoreBinding)
       Invoke-FixtureEntry
       $expected=@($fakeRoot.Id,$fakeRoot.StartTime.ToUniversalTime().Ticks,123,456,$endpoint.port,$browser,'A11') -join ':'
       if([IO.File]::ReadAllText((Join-Path $helperRoot 'restore-binding')) -cne $expected){throw 'Window restore lost the original binding'}
-      Write-Output 'PASS: ignored display message falls back with the exact original window binding.'
+      Write-Output 'PASS: unavailable registration falls back with the exact original window binding.'
     }finally{
       if(-not $socketFixture.HasExited){$socketFixture.Kill()}
       $socketFixture.Dispose()

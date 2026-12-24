@@ -1,7 +1,7 @@
 // Minimal local CDP peer for the launcher dispatch fixture.
 import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
-import {existsSync,writeFileSync} from 'node:fs';
+import {existsSync,readFileSync,writeFileSync} from 'node:fs';
 
 const [ready,shown,browser]=process.argv.slice(2);
 const server=createServer((req,res)=>{res.writeHead(404);res.end();});
@@ -27,13 +27,11 @@ server.on('upgrade',(req,socket,head)=>{
    let result;
    if(method==='Target.getTargetInfo'&&params.targetId==='A11')result={targetInfo:{type:'page',url:'app://-/index.html'}};
    if(method==='Target.attachToTarget'&&params.targetId==='A11'&&params.flatten)result={sessionId:'main'};
-   if(method==='Runtime.evaluate'&&sessionId==='main'&&params.expression.includes('!document.hidden')&&!params.expression.includes('open-current-main-window')){
-    result={result:{type:'boolean',value:existsSync(ready+'.native')}};
-   }
-   if(method==='Runtime.evaluate'&&sessionId==='main'&&params.awaitPromise&&params.expression.includes('open-current-main-window')){
-    const hidden=existsSync(ready+'.hidden');
-    if(!hidden)writeFileSync(shown,'direct');
-    result={result:{type:'boolean',value:!hidden}};
+   if(method==='Runtime.evaluate'&&sessionId==='main'&&params.awaitPromise&&params.expression.includes('!document.hidden')&&!params.expression.includes('open-current-main-window')){
+    const restored=existsSync(ready+'.hidden')
+     ?existsSync(ready+'.native')||(id===4&&readFileSync(shown,'utf8')==='directdirect')
+     :existsSync(shown);
+    result={result:{type:'boolean',value:restored}};
    }
    const reply=Buffer.from(JSON.stringify(result?{id,result}:{id,error:{message:'Unexpected fixture call'}}));
    if(reply.length>=126){socket.destroy();return;}
