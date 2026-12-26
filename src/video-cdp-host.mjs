@@ -483,13 +483,13 @@ async function mount(c,target,{reconnect=false}={}){c.playbackReading=null;
 function queueEngineSearch(c,req,reply,fail){
  c.engineSearchQueue=(c.engineSearchQueue||Promise.resolve()).then(async()=>{
   try{
-   const {search,result}=await actions.searchEngine(req);
+   const {search,result}=await actions.searchEngine(req,c);
    await new Promise((resolve,reject)=>{
     actionQueue=actionQueue.then(async()=>{
      while((busy||streaming)&&!stopped)await sleep(25);
      if(stopped){reject(Error('壁纸宿主已停止'));return;}
      acting=true;
-     try{await actions.commitEngineSearch(search);resolve();}
+     try{if(c.ws.readyState!==1)throw Error('搜索窗口已断开');await actions.commitEngineSearch(search);resolve();}
      catch(error){reject(error);}
      finally{acting=false;}
     });

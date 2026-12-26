@@ -403,8 +403,13 @@
     },
     {
       "path": "src/conversion-cache.mjs",
-      "utf8Bytes": 2545,
-      "sha256": "e9edc2b5f24568cb4121432fb0d93de7ea7c94c21b19793c3d450271ff151b06"
+      "utf8Bytes": 2551,
+      "sha256": "5f8bcfd8c7fee8f6a351f354488b0ecf69133d4c768e05a523bd0eb79855ea51"
+    },
+    {
+      "path": "src/data-lock.mjs",
+      "utf8Bytes": 1321,
+      "sha256": "0d75e473062f2756177dda82e710397d9692a261689996fc3775fcbf59da28cb"
     },
     {
       "path": "src/display-tiers.mjs",
@@ -413,8 +418,8 @@
     },
     {
       "path": "src/engine-library.mjs",
-      "utf8Bytes": 9639,
-      "sha256": "f338f6f9422a28cb8f042c1e72f044e33c2792532ed4280b142476bbf6aed27b"
+      "utf8Bytes": 10726,
+      "sha256": "7f957360d76a9116a36f8b864a8da4a2b674caa49244fdb79dc707f1fe56702a"
     },
     {
       "path": "src/feature-panel.mjs",
@@ -452,6 +457,16 @@
       "sha256": "e5bc3855ebecdb4f10f1f4322ffe6658f9c3cc42312cc0991fd3f6c1b1305250"
     },
     {
+      "path": "src/library-references.mjs",
+      "utf8Bytes": 2815,
+      "sha256": "9ea118adfd6ef5df2e0a896cbb7ab28462a8d8960b734eb9fb4b10dcd62b9086"
+    },
+    {
+      "path": "src/managed-files.mjs",
+      "utf8Bytes": 3119,
+      "sha256": "982caf96a6005e79745517fe33b978412a8d615f69a25c347aaa1a175de47f11"
+    },
+    {
       "path": "src/media-converter.mjs",
       "utf8Bytes": 6120,
       "sha256": "0044162c19761bcf5f73522d3d8f2542202c18bda3d10bd515d53be9bf982ca1"
@@ -478,8 +493,8 @@
     },
     {
       "path": "src/media-store.mjs",
-      "utf8Bytes": 2712,
-      "sha256": "53bc5b1b2e3da16514c3d03fe636ba2d739296d363fb82fa0c9c68b697d6b6e2"
+      "utf8Bytes": 2495,
+      "sha256": "2526635a5304d7f68a0e206ebd7927631756bc2aa0d5ce6ddbefee253f3aa085"
     },
     {
       "path": "src/panel-window.mjs",
@@ -533,8 +548,8 @@
     },
     {
       "path": "src/storage-inventory.mjs",
-      "utf8Bytes": 7537,
-      "sha256": "ea80ec3d5557e46d754dce15e5c9a28c9f849864e5ae27c33544f8454ea695b2"
+      "utf8Bytes": 4898,
+      "sha256": "44e6f9d09b4d249046c5a696c4bf8cd61491a80636c40aca409cc94d9fe1a333"
     },
     {
       "path": "src/storage-paths.mjs",
@@ -553,13 +568,13 @@
     },
     {
       "path": "src/video-cdp-host.mjs",
-      "utf8Bytes": 69665,
-      "sha256": "0c1925877138578b267e89edb818abade901db6db4c2f41e964cdde1b88631e3"
+      "utf8Bytes": 69727,
+      "sha256": "34586385e4e7d4bd185619e0e220442b4101d0d38d983bca2d451677d0ebb2ed"
     },
     {
       "path": "src/wallpaper-actions.mjs",
-      "utf8Bytes": 66454,
-      "sha256": "736a80b8edd389cdd342bd3c1471547ea4cb437e81b4c0d2fc87472eef1e2714"
+      "utf8Bytes": 67505,
+      "sha256": "ce3d77f210b4defcfc09f524fe64b4649a2d1ba6573c437f4a1ad6618f6e6bd0"
     },
     {
       "path": "src/wallpaper-engine-source.mjs",
@@ -638,8 +653,8 @@
     },
     {
       "path": "test/batch-management.test.mjs",
-      "utf8Bytes": 15303,
-      "sha256": "155b438da941249b21e1117c9f072578332c50d9b02d8b0718094b0f12ed4f9f"
+      "utf8Bytes": 15563,
+      "sha256": "d564cfe817f9c9dbbe6f99db0d04a6703993d3bf4b8b64ac48770343d97d3d53"
     },
     {
       "path": "test/batch-panel-integration.mjs",
@@ -707,6 +722,11 @@
       "sha256": "933c81bd84892d7468084f3d1a4f9ca04232378b8aa70415fa92787065985433"
     },
     {
+      "path": "test/data-protection.test.mjs",
+      "utf8Bytes": 7329,
+      "sha256": "4480dc75aaba41ae59a8a6a7be88b603eac5408f07ac53c4113857e1997cb4c1"
+    },
+    {
       "path": "test/direct-external-media.test.mjs",
       "utf8Bytes": 14449,
       "sha256": "1ed489b30d03484300e71778b920a18fecce0d75cd8ee918df1cde2743bea043"
@@ -738,8 +758,8 @@
     },
     {
       "path": "test/entry-window-dispatch.ps1",
-      "utf8Bytes": 13192,
-      "sha256": "77b38f44906d08f4fe56b24e0954710be4dec4fc0219afb320fbbc4f66e2e033"
+      "utf8Bytes": 13807,
+      "sha256": "0b1c3d07f1111738b417a1a824c7c03ea9051e3752ffa43e8aa10ca509e9c0df"
     },
     {
       "path": "test/fixtures/activate-codex.ps1",
@@ -824,7 +844,7 @@
     {
       "path": "test/integration.mjs",
       "utf8Bytes": 22726,
-      "sha256": "db9bd8cd0180eb78a93affc8c51a586de1cb629f410a9b44dbfbb7a0c90620e8"
+      "sha256": "a4ade2ff909bb9f7c710515ec357a7e07f40a67e65c198b8891d8eb58878dc1c"
     },
     {
       "path": "test/launch-policy.ps1",
@@ -1128,8 +1148,8 @@
     },
     {
       "path": "tools/library-maintenance.mjs",
-      "utf8Bytes": 9257,
-      "sha256": "0a66e714c5e75b6faa32cb24aa1864b269c7ab0a76d890e30e177abb51dd5935"
+      "utf8Bytes": 9728,
+      "sha256": "447a7ae03b6623ff6e0b1dc0897398fc69a91e14382e3527b1b423e633a74817"
     },
     {
       "path": "tools/media-bridge-sample-clock.patch",

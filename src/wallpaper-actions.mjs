@@ -1,6 +1,6 @@
 import {getPowerShell} from './runtime-paths.mjs';
 import {fileURLToPath} from 'node:url';
-import {open,writeFile,rename,mkdir,stat} from 'node:fs/promises';
+import {open,realpath,writeFile,rename,mkdir,stat} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {libraryPreview,hashMedia,duplicateEntry} from './library-preview.mjs';
 import path from 'node:path';
@@ -13,7 +13,9 @@ import {createImportJobs} from './import-jobs.mjs';
 import {clearConversionCache,rememberConversion} from './conversion-cache.mjs';
 import {readWallpaperProperties,validatePropertyPatch,propertyDefinitions,effectivePropertyValues} from './wallpaper-properties.mjs';
 import {currentEngineSource,getCurrentEngineProject,inspectEngineProject} from './wallpaper-engine-source.mjs';
-import {commitConverted,removeManagedFile} from './media-store.mjs';
+import {referenceHolders,isConversionCacheFile,validateLibrary} from './library-references.mjs';
+import {withDataLock} from './data-lock.mjs';
+import {commitConverted,removeManagedFiles,removeManagedFile} from './media-store.mjs';
 import {describeProject,realtimeProfile,gpuProfile,findWorkshopProject} from './realtime-source.mjs';
 import {sanitizeVisual,sanitizeReading,appearanceSnapshot,parsePreset,nextRotation,rotationSource} from './appearance-model.mjs';
 import {normalizedCollections,collectionEdit} from './library-collections.mjs';
@@ -25,7 +27,7 @@ import {resolveAuthorizedMedia} from './media-file-source.mjs';
 import {prepareRelocation,displacedSource} from './media-relocation.mjs';
 const isMedia=entry=>!!entry?.file&&!['realtime','webwallgl'].includes(entry.mode)&&entry.needsRunConfirmation!==true;
 const types={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm'};
-export async function saveConfig(root,settings,beforeCommit){const temp=path.join(root,'settings.next.json');await writeFile(temp,JSON.stringify(settings,null,2));beforeCommit?.();await rename(temp,path.join(root,'settings.json'))}
+export async function saveConfig(root,settings,beforeCommit){validateLibrary(settings);return withDataLock(root,async()=>{const temp=path.join(root,'settings.next.json');await writeFile(temp,JSON.stringify(settings,null,2));beforeCommit?.();await rename(temp,path.join(root,'settings.json'))});}
 export function normalizeLibrary(settings){
  settings.library??=[];settings.selectedId??=null;settings.pauseOnBlur??=true;settings.playback??={maxWidth:1280,fps:24};
  if(settings.rendererPreferenceMigrated!==true){
@@ -204,6 +206,10 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
   }
   return {config:settings};
  };
+ const assertPersistentInput=async file=>{
+  if(isConversionCacheFile(path.basename(file))&&path.relative(await realpath(root),path.dirname(file)).toLowerCase()==='staging')
+   throw Error('不能将临时转换缓存用作原素材，请先复制到素材目录后重新选择。');
+ };
  const options=(c,req)=>{const job=jobs.get(c,req.operationId);return {acceptSizeRisk:req.acceptSizeRisk,signal:job?.controller.signal,onProgress:value=>jobs.report(job,{item:job?.item,...value})};};
  const committing=async(c,req,converted)=>{const job=jobs.get(c,req.operationId);if(job?.controller.signal.aborted){if(converted)await removeManagedFile(root,settings,converted.file);throw job.controller.signal.reason;}if(job)job.phase='committing';services.setImportPreparing?.(false);};
  const clearUpload=async u=>{await u.handle?.close().catch(()=>{});uploads.delete(u.id);await removeManagedFile(root,settings,u.file).catch(()=>{});};
@@ -294,7 +300,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    return {config:settings,properties:describe(next,applied),message:applied?'已更新当前GPU场景的作者属性，无需重新加载。':'已按此壁纸保存；GPU 场景可实时应用，网页浏览器模式下次重新加载时生效；原版兼容暂不接入。'};
   }
 
-  if(req.action==='conversion-cache-clear'){const removed=await clearConversionCache(root);return {message:'已清理 '+removed+' 项转换缓存；原素材和已保存播放副本保持不变。'};}
+  if(req.action==='conversion-cache-clear'){const removed=await clearConversionCache(root,settings);return {message:'已清理 '+removed+' 项转换缓存；原素材和已保存播放副本保持不变。'};}
   if(req.action==='display-native'){
    const entry=requireSelectedWallpaper(req.selectedId);
    const projectRoot=entry.projectRoot||(entry.workshopId?await findWorkshopProject(entry.workshopId):null);if(!projectRoot)throw Error('当前素材没有完整场景引用；请从 Wallpaper Engine 项目导入');
@@ -343,7 +349,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
      const limits=realtimeProfile(req.tier==='full'?{...tier,maxHeight:2160}:tier);if(req.tier==='full'&&entry.mode==='webwallgl')limits.exactResolution=true;
      if(['webwallgl','realtime'].includes(entry.mode)){entry.limits=limits;entry.quality={antiAliasing:req.tier==='full'?(entry.customDisplay?.quality?.antiAliasing||entry.quality?.antiAliasing||'fxaa'):'off',particles:tier.particles,postProcessing:tier.postProcessing};entry.videoTexScale=tier.videoTexScale;}
      else if(entry.mime?.startsWith('video/')||entry.mime?.startsWith('image/')){
-      const input=entry.sourcePath||path.resolve(root,entry.sourceFile||entry.file);
+      const input=path.resolve(root,entry.sourcePath||entry.sourceFile||entry.file);
       try{await stat(input)}catch{throw Error('原壁纸文件已移动、改名或被删除，原素材不可用，请重新导入后调整规格')}
       const converted=await convertMedia(root,input,entry.sourceMime||entry.mime,entry.id,limits,{...options(c,req),allowDirect:!!entry.sourcePath});
       if(converted.direct){
@@ -357,7 +363,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
     }
     entry.displayTier=req.tier;await apply();await services.configureMedia?.(currentMedia());await saveConfig(root,settings);
    }catch(error){for(const k of Object.keys(entry))delete entry[k];Object.assign(entry,previous);await services.configureMedia?.(currentMedia());await apply();if(created)await removeManagedFile(root,settings,created);throw error;}
-   if(convertedCacheKey&&entry.file&&!path.isAbsolute(entry.file))await rememberConversion(root,convertedCacheKey,entry.file).catch(()=>{});
+   if(convertedCacheKey&&entry.file&&!path.isAbsolute(entry.file))await rememberConversion(root,convertedCacheKey,entry.file,settings).catch(()=>{});
    for(const oldFile of new Set([previous.file,previous.staticFile,previous.customDisplay?.file].filter(Boolean)))await removeManagedFile(root,settings,oldFile).catch(()=>{});
    return {config:settings,message:'已应用“'+tier.name+'”。'+tier.description+'；渲染器兼容范围不因档位改变。'};
   }
@@ -365,7 +371,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
   if(req.action==='media-relocate'){
    const entry=settings.library.find(e=>e.id===req.selectedId);
    if(!isMedia(entry)||typeof req.apply!=='boolean')throw Error('请重新选择要定位的壁纸。');
-   const media=await catalog.resolve(req.projectToken,c);
+   const media=await catalog.resolve(req.projectToken,c,req.operationId);
    if(req.expectedSelection!==undefined&&req.expectedSelection!==settings.selectedId)throw Error('当前壁纸已切换，请重新定位。');
    const previous=settings.selectedId,original=settings.library,index=original.indexOf(entry),palette=settings.palette;
    const {next,converted}=await prepareRelocation(root,settings,entry,media,options(c,req));
@@ -463,7 +469,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    }
    return {config:settings,rotation:{skipped,allFailed:true},message:skipped.length?'所有候选都未成功，保留当前背景。失败 '+skipped.length+' 项。':rotationBlocked(settings)};
   }
-  if(req.action==='engine-preview')return {preview:await catalog.preview(req.projectToken)};
+  if(req.action==='engine-preview')return {preview:await catalog.preview(req.projectToken,c)};
   if(req.action==='wallpaper-engine-confirm'){
    const pending=confirmations.get(req.confirmationToken);
    if(!pending||pending.owner!==c||pending.expires<Date.now()||req.confirmed!==true)throw Error('实时导入确认已失效，请重新选择');
@@ -500,8 +506,8 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    try{if(pending.applyNow){await apply();delete entry.needsRunConfirmation;await saveSelection(entry);}else await saveConfig(root,settings)}catch(error){settings.selectedId=previous;settings.palette=palette;if(previousEntry){for(const k of Object.keys(entry))delete entry[k];Object.assign(entry,previousEntry);}else entry.limits=previousLimits;if(!existing)settings.library.splice(settings.library.indexOf(entry),1);if(pending.applyNow&&error.code!=='CWB_SELECTION_SUPERSEDED')await apply();throw error}
    return {config:settings,message:pending.applyNow?'已保存并应用实时壁纸；后续切换和轮播不再提醒。':'实时壁纸已保存；未启动渲染，当前背景保持不变。'};
   }
-  if(req.action==='engine-list'){const {search,result}=await searchEngine(req);await commitEngineSearch(search);return result}
-  if(req.action==='engine-inspect'){const item=await catalog.resolve(req.projectToken);if(req.renderMode==='chromium-web'){const project=await describeProject(item.root);return {inspection:{supported:project.type==='web',needsRealtime:true,mode:'chromium-web',label:project.type==='web'?'本地网页浏览器（试验）':'仅网页项目可使用浏览器模式',reason:'无窗口 Chromium 执行本地 HTML/脚本；不加载外网，不含系统音频或鼠标转发；暂停关闭浏览器，恢复重新加载。原版兼容模式仍可用。'}};}if(req.renderMode==='webwallgl'&&item.kind!=='media'){const project=await describeProject(item.root);return {inspection:{supported:project.type==='scene',needsRealtime:true,mode:'webwallgl',label:project.type==='scene'?'WebWallGL 沙箱实时渲染':'当前网页不能用 WebGL 模式导入',reason:project.type==='scene'?'不启动 Wallpaper Engine 源窗口；执行场景脚本，效果兼容性取决于此项目。':'请改为原生实时模式，网页资源通道尚未通过验收。'}};}return {inspection:item.kind==='media'?{supported:true,needsRealtime:false,mode:'media',label:'不需要实时渲染',reason:item.mime.startsWith('video/')?'当前选中的是视频，兼容规格直接引用原文件播放，超限时生成播放副本。':'当前选中的是图片，兼容规格直接引用原文件，超限时生成显示副本。'}:await inspectEngineProject(item.root,req.renderMode,settings.rendererPriority)}}
+  if(req.action==='engine-list'){const {search,result}=await searchEngine(req,c);await commitEngineSearch(search);return result}
+  if(req.action==='engine-inspect'){const item=await catalog.resolve(req.projectToken,c);if(req.renderMode==='chromium-web'){const project=await describeProject(item.root);return {inspection:{supported:project.type==='web',needsRealtime:true,mode:'chromium-web',label:project.type==='web'?'本地网页浏览器（试验）':'仅网页项目可使用浏览器模式',reason:'无窗口 Chromium 执行本地 HTML/脚本；不加载外网，不含系统音频或鼠标转发；暂停关闭浏览器，恢复重新加载。原版兼容模式仍可用。'}};}if(req.renderMode==='webwallgl'&&item.kind!=='media'){const project=await describeProject(item.root);return {inspection:{supported:project.type==='scene',needsRealtime:true,mode:'webwallgl',label:project.type==='scene'?'WebWallGL 沙箱实时渲染':'当前网页不能用 WebGL 模式导入',reason:project.type==='scene'?'不启动 Wallpaper Engine 源窗口；执行场景脚本，效果兼容性取决于此项目。':'请改为原生实时模式，网页资源通道尚未通过验收。'}};}return {inspection:item.kind==='media'?{supported:true,needsRealtime:false,mode:'media',label:'不需要实时渲染',reason:item.mime.startsWith('video/')?'当前选中的是视频，兼容规格直接引用原文件播放，超限时生成播放副本。':'当前选中的是图片，兼容规格直接引用原文件，超限时生成显示副本。'}:await inspectEngineProject(item.root,req.renderMode,settings.rendererPriority)}}
   if(req.action==='engine-pick-folder')return pickEngineFolder();
   if(req.action==='media-pick'){
    const signal=options(c,req).signal;
@@ -509,8 +515,8 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
     const picked=services.pickMediaFile?await services.pickMediaFile({signal}):JSON.parse((await promisify(execFile)(getPowerShell(),['-NoProfile','-STA','-File',fileURLToPath(new URL('../windows/Pick-MediaFile.ps1',import.meta.url))],{windowsHide:true,timeout:150000,signal})).stdout);
     signal?.throwIfAborted();if(c?.ws&&c.ws.readyState!==1)throw Object.assign(Error('导入窗口已断开'),{code:'IMPORT_CANCELLED'});if(picked.cancelled)return {cancelled:true};
     const rawFiles=Array.isArray(picked.files)&&picked.files.length?picked.files:(picked.file?[picked.file]:[]);
-    const selected=await catalog.registerMediaFiles(rawFiles,c);signal?.throwIfAborted();if(c?.ws&&c.ws.readyState!==1)throw Object.assign(Error('导入窗口已断开'),{code:'IMPORT_CANCELLED'});return selected;
-   }catch(error){catalog.releaseOwner(c);throw error;}
+    const selected=await catalog.registerMediaFiles(rawFiles,c,req.operationId,signal);signal?.throwIfAborted();if(c?.ws&&c.ws.readyState!==1)throw Object.assign(Error('导入窗口已断开'),{code:'IMPORT_CANCELLED'});return selected;
+   }catch(error){catalog.releasePicked(c,req.operationId);throw error;}
   }
   const removeLibraryEntries=async targets=>{
    const ids=new Set(targets.map(e=>e.id));
@@ -540,9 +546,8 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
     throw error;
    }
    let cleanupFailed=false;
-   for(const removed of targets)for(const file of [removed.file,removed.sourceFile,removed.sourcePath,removed.staticFile,removed.customDisplay?.file]){
-    try{await removeManagedFile(root,settings,file);}catch{cleanupFailed=true;}
-   }
+   const files=targets.flatMap(entry=>referenceHolders(entry).flatMap(h=>[h.file,h.sourceFile,h.staticFile]));
+   try{await removeManagedFiles(root,settings,files);}catch{cleanupFailed=true;}
    return (result?.message||'')+(cleanupFailed?'部分播放副本未能清理。':'');
   };
   if(req.action==='delete'){
@@ -611,7 +616,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
     try{if(!hot||!await services.updateFrameRate?.(entry.limits.fps))await apply();await services.configureMedia?.(currentMedia());await saveConfig(root,settings)}catch(error){entry.limits=previous;entry.displayTier=previousTier;if(previousCustom)entry.customDisplay=previousCustom;settings.playback=oldProfile;let restored=false;if(hot)try{restored=!!await services.updateFrameRate?.(previous.fps);}catch{}try{if(!restored)await apply();await services.configureMedia?.(currentMedia());}catch(restoreError){error.message+='；旧场景恢复失败：'+restoreError.message;}throw error}
     return {config:settings,message:entry.mode==='webwallgl'?'已更新GPU渲染上限；实际帧率受屏幕刷新、场景与负载限制，不补帧。':'已更新实时输出分辨率与采集帧率；Wallpaper Engine 全局帧率未修改。'};
    }
-   const input=entry.sourcePath||path.resolve(root,entry.sourceFile||entry.file);
+   const input=path.resolve(root,entry.sourcePath||entry.sourceFile||entry.file);
    try{await stat(input)}catch{throw Error('原壁纸文件已移动、改名或被删除，原素材不可用，请重新导入后调整规格')}
    const profile={maxWidth:Number(req.maxWidth),fps:Number(req.fps)};
    if(entry.displayTier!=='static'&&entry.limits?.maxWidth===profile.maxWidth&&(!entry.mime.startsWith('video/')||entry.limits?.fps===profile.fps))return {config:settings,message:'当前已是所选规格，无需重新生成。'};
@@ -623,7 +628,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
   }
   if(req.action==='wallpaper-engine'){
    const applyNow=req.apply!==false,authorizeRealtime=req.authorizeRealtime===true;
-   const resolved=req.projectToken?await catalog.resolve(req.projectToken,c):(!req.workshopId?await getCurrentEngineProject():null);
+   const resolved=req.projectToken?await catalog.resolve(req.projectToken,c,req.operationId):(!req.workshopId?await getCurrentEngineProject():null);
    const workshopId=resolved?.workshopId||req.workshopId;
    const projectRoot=resolved?.root||(workshopId?await findWorkshopProject(workshopId):null);
    if((req.renderMode||'auto')==='auto'&&projectRoot&&resolved?.kind!=='media'){
@@ -632,7 +637,9 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    }
    if(req.renderMode==='chromium-web'&&projectRoot){const project=await describeProject(projectRoot);if(project.type!=='web')throw Error('网页浏览器模式仅支持网页项目');const existing=duplicateEntry(settings,{mode:'realtime',engine:'chromium-web',sourceKey:project.sourceKey,workshopId:project.workshopId});if(existing)return duplicate(existing,applyNow,req.duplicatePolicy);return applyNow?requestRealtime(c,projectRoot,applyNow,req.profile,'chromium-web',req.duplicatePolicy):saveRealtimeDeferred(c,req,projectRoot,req.profile,'chromium-web',req.duplicatePolicy,authorizeRealtime);}
    if(['realtime','webwallgl'].includes(req.renderMode)&&projectRoot){const project=await describeProject(projectRoot);if(['scene','web'].includes(project.type)){const existing=duplicateEntry(settings,{mode:req.renderMode,...(req.renderMode==='realtime'?{engine:'wallpaper-engine'}:{}),sourceKey:project.sourceKey,workshopId:project.workshopId});if(existing)return duplicate(existing,applyNow,req.duplicatePolicy);const renderer=req.renderMode==='webwallgl'?'webwallgl':'native';return applyNow?requestRealtime(c,projectRoot,applyNow,req.profile,renderer,req.duplicatePolicy):saveRealtimeDeferred(c,req,projectRoot,req.profile,renderer,req.duplicatePolicy,authorizeRealtime)}}
-   let contentHash;if(resolved?.kind==='media'){await planMedia(root,resolved.file,resolved.mime,req.profile?realtimeProfile(req.profile):settings.playback,options(c,req));contentHash=await hashMedia(resolved.file,options(c,req));await populateHashes({...options(c,req),bytes:(await stat(resolved.file)).size});}const existing=duplicateEntry(settings,{sourceKey:resolved?.sourceKey,workshopId,contentHash});
+   let contentHash;if(resolved?.kind==='media'){
+    await assertPersistentInput(resolved.file);
+    await planMedia(root,resolved.file,resolved.mime,req.profile?realtimeProfile(req.profile):settings.playback,options(c,req));contentHash=await hashMedia(resolved.file,options(c,req));await populateHashes({...options(c,req),bytes:(await stat(resolved.file)).size});}const existing=duplicateEntry(settings,{sourceKey:resolved?.sourceKey,workshopId,contentHash});
    if(existing){
     if(resolved?.kind==='media'&&await displacedSource(root,settings,existing,options(c,req))){
      if(req.duplicatePolicy==='skip')return {config:settings,relocationPending:existing.name,message:'原文件已移动，请单独重新定位。'};
@@ -642,6 +649,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    }
    const id=randomUUID();let source,converted;
    try{source=resolved?.kind==='media'?{input:resolved.file,mime:resolved.mime,name:path.basename(resolved.file),source:'本地图片/视频',sourceKey:resolved.sourceKey,temporary:false}:await currentEngineSource(root,id,workshopId,resolved?.root)}catch(error){if(error.code==='REALTIME_REQUIRED')return applyNow?requestRealtime(c,projectRoot,applyNow,req.profile,'native',req.duplicatePolicy):saveRealtimeDeferred(c,req,projectRoot,req.profile,'native',req.duplicatePolicy,authorizeRealtime);throw error}
+   if(resolved?.kind!=='media')await assertPersistentInput(source.input);
    const job=jobs.get(c,req.operationId);if(job)job.item=source.name;const requestedProfile=req.profile?realtimeProfile(req.profile):settings.playback;
    try{contentHash??=await hashMedia(source.input,options(c,req));converted=await convertMedia(root,source.input,source.mime,id,requestedProfile,options(c,req))}catch(e){if(source.temporary)await removeManagedFile(root,settings,source.input);throw e}
    await committing(c,req,converted);const entry={id,name:source.name,source:source.source,sourcePath:source.input,sourceMime:source.mime,workshopId:source.workshopId,sourceKey:source.sourceKey,...(contentHash?{contentHash}:{})};const previous=settings.selectedId,palette=settings.palette;settings.library.push(entry);if(applyNow)settings.selectedId=id;
@@ -692,27 +700,36 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
   if(req.action==='import-cancel'){
    const active=jobs.get(c,req.operationId),result=jobs.cancel(c,req.operationId);
    if(active?.phase!=='committing'){
-    catalog.releasePicked?.(c);
+    catalog.releasePicked(c,req.operationId);
     for(const upload of uploads.values())if(upload.owner===c&&(!req.uploadId||upload.id===req.uploadId)&&(!req.operationId||upload.operationId===req.operationId)){await clearUpload(upload);if(active?.phase==='queued')jobs.end(active);}
    }
    if(active&&!active.inFlight&&active.phase!=='queued'&&active.phase!=='committing')jobs.end(active);return result;
   }
   if(c?.ws&&c.ws.readyState!==1)throw Object.assign(Error('导入窗口已断开'),{code:'IMPORT_CANCELLED'});
+  req.operationId??=catalog.operation(c,req.projectToken);
   const job=jobs.get(c,req.operationId)||jobs.begin(c,req);let retain=false;
   try{
    job?.controller.signal.throwIfAborted();if(job){job.inFlight=true;if(req.name)job.item=String(req.name).slice(0,120);jobs.report(job,{phase:'准备'});services.setImportPreparing?.(true);}
-   const result=await execute(c,req);if(job?.controller.signal.aborted&&job.phase!=='committing'){for(const pending of [...uploads.values()])if(pending.owner===c&&pending.operationId===job.id)await clearUpload(pending);throw job.controller.signal.reason;}retain=!!(result.confirmation||result.mediaReview)||(req.action==='media-pick'&&(!!result.projectToken||!!result.items?.length))||['import-start','import-chunk'].includes(req.action);return result;
+   const result=await execute(c,req);if(job?.controller.signal.aborted&&job.phase!=='committing'){for(const pending of [...uploads.values()])if(pending.owner===c&&pending.operationId===job.id)await clearUpload(pending);throw job.controller.signal.reason;}retain=!!(result.confirmation||result.mediaReview||result.relocation)||(req.action==='media-pick'&&(!!result.projectToken||!!result.items?.length))||['import-start','import-chunk'].includes(req.action);return result;
   }catch(error){
    if(job?.controller.signal.aborted){for(const pending of [...uploads.values()])if(pending.owner===c&&pending.operationId===job.id)await clearUpload(pending);throw job.controller.signal.reason;}
    if(error.code==='IMPORT_SIZE_REVIEW'){retain=true;return {mediaReview:{...error.review,retry:req},message:error.message};}
    if(u?.owner===c)await clearUpload(u);
    if(job?.controller.signal.aborted)throw job.controller.signal.reason;
    throw error;
-  }finally{services.setImportPreparing?.(false);if(job)job.inFlight=false;if(job&&!retain)jobs.end(job);}
+  }finally{
+   services.setImportPreparing?.(false);
+   if(job){
+    job.inFlight=false;
+    if(!retain&&req.projectToken)catalog.consume(c,req.projectToken,job.id);
+    if(!retain&&!catalog.hasPicked(c,job.id))jobs.end(job);
+    else if(job.phase==='committing')job.phase='waiting';
+   }
+  }
  };
- const searchEngine=async req=>{
+ const searchEngine=async(req,c)=>{
   const search={scope:req.scope||'global',folder:req.folder||'',kind:req.kind||'engine'};
-  const result=await (services.searchCatalog?services.searchCatalog(search):catalog.search(search));
+  const result=await (services.searchCatalog?services.searchCatalog(search):catalog.search(search,c));
   return {search,result};
  };
  const commitEngineSearch=async search=>{
@@ -728,7 +745,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
  action.searchEngine=searchEngine;
  action.commitEngineSearch=commitEngineSearch;
  action.pickEngineFolder=pickEngineFolder;
- action.beginImport=(c,req)=>jobs.begin(c,req);
+ action.beginImport=(c,req)=>{req.operationId??=catalog.operation(c,req.projectToken);return jobs.begin(c,req);};
  action.discardQueuedImport=job=>{
   if(job?.phase==='queued'&&!job.inFlight)jobs.end(job);
  };

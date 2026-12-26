@@ -23,32 +23,47 @@ export async function discoverEngineRoots(){
  return {roots:[...roots.values()],engines:[...engines],warnings};
 }
 export function createEngineCatalog(){
- const tokens=new Map();let generation=0;
+ const searches=new Map(),picked=new Map();
+ const expired=()=>Error('搜索结果或文件选择已过期，请重新选择');
+ const current=(owner,state)=>searches.get(owner)===state&&(!owner?.ws||owner.ws.readyState===1);
+ const lookup=(token,owner)=>{
+  const item=picked.get(token);
+  return item&&item.owner===owner?item:searches.get(owner)?.tokens.get(token);
+ };
+ const fingerprint=info=>[info.dev,info.ino,info.size,info.mtimeNs,info.ctimeNs].join(':');
  return {
-  async registerMedia(file,owner,{keepExisting=false}={}){
-   if(typeof file!=='string'||!path.isAbsolute(file)||/^(?:\\\\|\/\/)/.test(file))throw Error('请选择本机媒体文件');
-   const canonical=await realpath(file),info=await stat(canonical),mime=mediaTypes[path.extname(canonical).toLowerCase()];
-   if(path.parse(canonical).root.startsWith(path.sep+path.sep))throw Error('请选择本机媒体文件');
-   if(!mime||!info.isFile()||!Number.isSafeInteger(info.size)||info.size<1)throw Error('媒体文件无效');
-   if(!keepExisting)for(const [key,value]of tokens)if(value.picked&&value.owner===owner)tokens.delete(key);
-   const token=randomUUID(),sourceKey=projectKey(canonical);tokens.set(token,{root:path.dirname(canonical),file:canonical,mime,sourceKey,kind:'media',owner,picked:true});return {projectToken:token,name:path.basename(canonical),type:mime.startsWith('video/')||mime==='image/gif'?'video':'image'};
-  },
-  async registerMediaFiles(files,owner){
+  async registerMediaFiles(files,owner,operationId,signal){
    if(!Array.isArray(files)||!files.length)throw Error('请选择本机媒体文件');
    if(files.length>100)throw Error('每次最多选择100个本地文件，请分批选择');
-   for(const [key,value]of tokens)if(value.picked&&value.owner===owner)tokens.delete(key);
-   const items=[];
-   try{
-    for(const file of files)items.push(await this.registerMedia(file,owner,{keepExisting:true}));
-   }catch(error){
-    for(const [key,value]of tokens)if(value.picked&&value.owner===owner)tokens.delete(key);
-    throw error;
+   const items=[],batch=new Map();
+   for(const file of files){
+    signal?.throwIfAborted();
+    if(typeof file!=='string'||!path.isAbsolute(file)||/^(?:\\\\|\/\/)/.test(file))throw Error('请选择本机媒体文件');
+    const canonical=await realpath(file),info=await stat(canonical,{bigint:true}),mime=mediaTypes[path.extname(canonical).toLowerCase()];
+    if(path.parse(canonical).root.startsWith(path.sep+path.sep))throw Error('请选择本机媒体文件');
+    if(!mime||!info.isFile()||!info.ino||!Number.isSafeInteger(Number(info.size))||info.size<1n)throw Error('媒体文件无效');
+    const token=randomUUID();
+    batch.set(token,{root:path.dirname(canonical),file:canonical,mime,sourceKey:projectKey(canonical),kind:'media',owner,operationId,identity:fingerprint(info)});
+    items.push({projectToken:token,name:path.basename(canonical),type:mime.startsWith('video/')||mime==='image/gif'?'video':'image'});
    }
+   signal?.throwIfAborted();
+   if(picked.size+batch.size>3200)throw Error('待导入文件过多，请先完成或取消已有批次');
+   for(const [token,item] of batch)picked.set(token,item);
    return items.length===1?{...items[0],items}:{items};
   },
-  releaseOwner(owner){for(const [key,value]of tokens)if(value.owner===owner)tokens.delete(key);},
-  releasePicked(owner){for(const [key,value]of tokens)if(value.picked&&value.owner===owner)tokens.delete(key);},
-  async search({scope='global',folder='',kind='engine',roots:givenRoots}={}){
+  operation(owner,token){const item=picked.get(token);if(item&&item.owner===owner)return item.operationId;},
+  hasPicked(owner,id){return [...picked.values()].some(item=>item.owner===owner&&item.operationId===id);},
+  consume(owner,token,id){if(id&&this.operation(owner,token)===id)picked.delete(token);},
+  releaseOwner(owner){
+   searches.delete(owner);
+   for(const [token,item] of picked)if(item.owner===owner)picked.delete(token);
+  },
+  releasePicked(owner,id){
+   for(const [token,item] of picked)if(item.owner===owner&&item.operationId===id)picked.delete(token);
+  },
+  async search({scope='global',folder='',kind='engine',roots:givenRoots}={},owner){
+   const state={tokens:searches.get(owner)?.tokens||new Map()};
+   searches.set(owner,state);
    if(!['engine','media'].includes(kind))throw Error('搜索类型无效');if(kind==='media'&&scope!=='folder')throw Error('图片/视频搜索请指定文件夹');
    let roots,warnings=[];if(givenRoots)roots=givenRoots;else if(scope==='folder'){if(typeof folder!=='string'||!path.isAbsolute(folder)||folder.startsWith('\\\\'))throw Error('请选择本地文件夹，或填写完整路径');if(!await exists(folder))throw Error('文件夹不存在或无法读取');roots=[await realpath(folder)]}else if(scope==='global'){({roots,warnings}=await discoverEngineRoots())}else throw Error('搜索范围无效');
    const queue=roots.map(p=>({p,depth:0})),visited=new Set(),items=[],start=Date.now();let directories=0,truncated=false;const nextTokens=new Map();
@@ -57,11 +72,22 @@ export function createEngineCatalog(){
     if(project){const type=String(project.type||'unknown').toLowerCase(),sourceKey=projectKey(canonical),workshopId=canonical.replace(/\\/g,'/').match(/\/workshop\/content\/431960\/(\d+)$/i)?.[1],token=randomUUID();nextTokens.set(token,{root:canonical,sourceKey,workshopId,kind:'engine',preview:project.preview});items.push({id:workshopId||sourceKey,token,title:String(project.title||path.basename(canonical)).slice(0,160),contentrating:String(project.contentrating||'').slice(0,40),type,location:canonical});continue}
     try{for(const e of await readdir(canonical,{withFileTypes:true})){if(e.isSymbolicLink())continue;if(e.isDirectory()&&!/^(node_modules|\.git|Windows|\$Recycle\.Bin|System Volume Information)$/i.test(e.name)){if(depth>=12){truncated=true;continue}queue.push({p:path.join(canonical,e.name),depth:depth+1})}else if(kind==='media'&&e.isFile()&&mediaTypes[path.extname(e.name).toLowerCase()]){const file=path.join(canonical,e.name),size=(await stat(file)).size;if(!Number.isSafeInteger(size)||size<1)continue;const mime=mediaTypes[path.extname(e.name).toLowerCase()],sourceKey=projectKey(file),token=randomUUID();nextTokens.set(token,{root:canonical,file,mime,sourceKey,kind:'media'});items.push({id:sourceKey,token,title:e.name,type:mime.startsWith('video/')||mime==='image/gif'?'video':'image',location:file});if(items.length>=3000){truncated=true;break}}}}catch{warnings.push('无法读取 '+canonical)}
    }
-   // Keep the previous search valid for another open window, with a fixed memory bound.
-   if(++generation%4===0||tokens.size>12000)tokens.clear();for(const [t,value]of nextTokens)tokens.set(t,value);
+   if(!current(owner,state))throw expired();
+   let total=nextTokens.size;
+   for(const other of searches.values())if(other!==state)total+=other.tokens.size;
+   if(total>12000)throw Error('搜索结果过多，请缩小搜索范围或关闭其他搜索窗口');
+   state.tokens=nextTokens;
    items.sort((a,b)=>a.title.localeCompare(b.title,'zh-CN'));return {wallpapers:items,roots,warnings:[...new Set(warnings)].slice(0,8),truncated,directories};
   },
-  async resolve(token,owner){const item=tokens.get(token);if(!item||item.picked&&item.owner!==owner)throw Error('搜索结果已过期，请重新搜索');if(key(await realpath(item.file||item.root))!==key(item.file||item.root))throw Error('素材路径已改变，请重新搜索');return item},
-  async preview(token){const item=await this.resolve(token);let file;if(item.kind==='media')file=item.file;else{if(typeof item.preview!=='string'||path.isAbsolute(item.preview))return null;file=path.join(item.root,item.preview);}const extension=path.extname(file).toLowerCase(),mime={'.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.webp':'image/webp','.gif':'image/gif'}[extension];if(!mime)return null;try{const canonical=await realpath(file),relative=path.relative(item.root,canonical);if(relative.startsWith('..')||path.isAbsolute(relative)||(await stat(canonical)).size>1024*1024)return null;return 'data:'+mime+';base64,'+(await readFile(canonical)).toString('base64');}catch{return null;}},
+  async resolve(token,owner,operationId){
+   const item=lookup(token,owner);
+   if(!item||item.identity&&operationId!==item.operationId)throw expired();
+   const file=item.file||item.root;
+   if(key(await realpath(file))!==key(file))throw Error('素材路径已改变，请重新搜索');
+   if(item.identity&&fingerprint(await stat(file,{bigint:true}))!==item.identity)throw Error('所选文件已改变，请重新选择');
+   if(lookup(token,owner)!==item||owner?.ws&&owner.ws.readyState!==1)throw expired();
+   return item;
+  },
+  async preview(token,owner){const item=await this.resolve(token,owner);let file;if(item.kind==='media')file=item.file;else{if(typeof item.preview!=='string'||path.isAbsolute(item.preview))return null;file=path.join(item.root,item.preview);}const extension=path.extname(file).toLowerCase(),mime={'.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.webp':'image/webp','.gif':'image/gif'}[extension];if(!mime)return null;try{const canonical=await realpath(file),relative=path.relative(item.root,canonical);if(relative.startsWith('..')||path.isAbsolute(relative)||(await stat(canonical)).size>1024*1024)return null;return 'data:'+mime+';base64,'+(await readFile(canonical)).toString('base64');}catch{return null;}},
  };
 }

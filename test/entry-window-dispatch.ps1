@@ -24,7 +24,13 @@ internal static class WallpaperClientWindow {
  internal static bool Bound(long h,int p,long c){return h==123&&c==456&&p==int.Parse(Environment.GetEnvironmentVariable("CWB_FIXTURE_PID"));}
  internal static bool Visible(long h){
   var marker=Environment.GetEnvironmentVariable("CWB_FIXTURE_EXIT_MARKER");
-  if(!string.IsNullOrEmpty(marker))File.WriteAllText(marker,"accepted");
+  if(!string.IsNullOrEmpty(marker)&&!File.Exists(marker)){
+   var exiting=Process.GetProcessById(int.Parse(Environment.GetEnvironmentVariable("CWB_FIXTURE_PID")));
+   File.WriteAllText(marker,"accepted");
+   // Synchronize the exit case with the real fixture process, independent of
+   // PowerShell shutdown latency. Delayed exits are a separate dispatch case.
+   if(!exiting.WaitForExit(3000))throw new TimeoutException();
+  }
   var showMarker=Environment.GetEnvironmentVariable("CWB_FIXTURE_SHOWN_MARKER");
   return string.IsNullOrEmpty(showMarker)||File.Exists(showMarker);
  }
@@ -66,7 +72,7 @@ $timeout=[Diagnostics.Stopwatch]::StartNew()
 while(-not [IO.File]::Exists($signal) -and $timeout.Elapsed.TotalSeconds -lt 20){Start-Sleep -Milliseconds 10}
 '@)
 [IO.File]::WriteAllText($bootstrap,@'
-[IO.File]::WriteAllText((Join-Path $PSScriptRoot 'bootstrap-ran'),'yes')
+[IO.File]::AppendAllText((Join-Path $PSScriptRoot 'bootstrap-ran'),(ConvertTo-Json -InputObject @($args) -Compress)+[Environment]::NewLine)
 @{helperPid=$PID;phase='background-rendered'}|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $PSScriptRoot 'launch-status.json')
 '@)
 
@@ -186,7 +192,9 @@ param([string]$RestoreBinding)
 
   $entryInfo.Environment['CWB_FIXTURE_EXIT_MARKER']=$exitMarker
   Invoke-FixtureEntry
-  if(-not $fakeRoot.HasExited -or -not [IO.File]::Exists((Join-Path $root 'bootstrap-ran'))){throw 'The click was lost when the selected process exited'}
+  $dispatches=@(Get-Content -LiteralPath (Join-Path $root 'bootstrap-ran') -ErrorAction Stop)
+  if(-not $fakeRoot.HasExited -or $dispatches.Count -ne 1 -or $dispatches[0] -cne '[]'){throw "Expected one normal bootstrap after exit. Received $dispatches"}
+  Write-Output "PASS: bootstrap dispatch count $($dispatches.Count), arguments $dispatches"
 }finally{
   [IO.File]::WriteAllText($exitMarker,'stop')
   if(-not $fakeRoot.WaitForExit(3000)){$fakeRoot.Kill()}

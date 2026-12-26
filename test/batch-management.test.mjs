@@ -42,8 +42,10 @@ test('media-pick supports multi-select owner tokens, preserves single-file shape
  assert(single.projectToken);
  assert.equal(single.name,'a.png');
  assert.equal(single.items.length,1);
- // Picking again revokes prior owner tokens.
- await assert.rejects(actions(owner,{action:'wallpaper-engine',projectToken:multi.items[0].projectToken,apply:false}),/过期/);
+ // Another batch cannot consume a token, and cancelling one leaves the other live.
+ await assert.rejects(actions(owner,{action:'wallpaper-engine',projectToken:multi.items[0].projectToken,operationId:'unrelated',apply:false}),/过期/);
+ assert((await actions(owner,{action:'import-cancel',operationId:'pick-multi'})).cancelAccepted);
+ assert((await actions(owner,{action:'import-cancel',operationId:'pick-single'})).cancelAccepted);
 
  response={files:Array.from({length:101},()=>f1)};
  await assert.rejects(actions(owner,{action:'media-pick',operationId:'pick-too-many'}),/100/);
@@ -75,7 +77,7 @@ test('batch save optional per-batch realtime authorization leaves default unconf
  let applies=0;
  const actions=createActions(root,settings,async()=>{applies++;}),owner={};
  const scan1=await actions(owner,{action:'engine-list',scope:'folder',folder:p1});
- const scan2=await actions(owner,{action:'engine-list',scope:'folder',folder:p2});
+
 
  // Authorized in this batch -> immediately eligible for rotation without applying now.
  const r1=await actions(owner,{action:'wallpaper-engine',projectToken:scan1.wallpapers[0].token,renderMode:'webwallgl',apply:false,authorizeRealtime:true});
@@ -87,6 +89,7 @@ test('batch save optional per-batch realtime authorization leaves default unconf
  assert.deepEqual(rotationCandidates(settings).map(g=>g.id),['img',e1.id]);
 
  // Subsequent save without authorizeRealtime still requires confirmation.
+ const scan2=await actions(owner,{action:'engine-list',scope:'folder',folder:p2});
  const r2=await actions(owner,{action:'wallpaper-engine',projectToken:scan2.wallpapers[0].token,renderMode:'webwallgl',apply:false});
  assert.equal(r2.confirmation,undefined);
  const e2=settings.library.find(e=>e.name.startsWith('Scene Two'));
