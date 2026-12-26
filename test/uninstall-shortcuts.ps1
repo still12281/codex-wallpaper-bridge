@@ -13,6 +13,9 @@ $before=(Get-FileHash -LiteralPath $destination).Hash
 $plan=@(Remove-WallpaperManagedShortcuts -Root $root -AllowedPaths @($destination) -InspectOnly)
 if($plan.Count -ne 1 -or $plan[0].reason -ne 'owned' -or (Get-FileHash -LiteralPath $destination).Hash -cne $before){throw 'Inspect changed the managed shortcut or ownership was lost.'}
 $saved=[IO.File]::ReadAllBytes($destination);[IO.File]::WriteAllBytes($destination,($saved+[byte[]]@(1)))
+$edited=(Get-FileHash -LiteralPath $destination).Hash
+Publish-WallpaperInstallShortcut $source $destination $entry
+if((Get-FileHash -LiteralPath $destination).Hash -cne $edited){throw 'Reinstall overwrote a custom shortcut.'}
 $preserved=@(Remove-WallpaperManagedShortcuts -Root $root -AllowedPaths @($destination))
 if($preserved[0].reason -ne 'modified-preserved' -or -not (Test-Path -LiteralPath $destination)){throw 'Modified shortcut was not preserved.'}
 [IO.File]::WriteAllBytes($destination,$saved)

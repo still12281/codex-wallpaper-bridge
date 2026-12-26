@@ -6,6 +6,7 @@ function Import-WallpaperStartupSupport([string]$TypeName) {
   try{
     $root=if($env:CODEX_WALLPAPER_DATA_DIR){$env:CODEX_WALLPAPER_DATA_DIR}else{Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'CodexWallpaperBridge'}
     if(-not [IO.Path]::IsPathFullyQualified($root)){return $false}
+    if(Get-Command Get-WallpaperLauncherDirectory -CommandType Function -ErrorAction SilentlyContinue){$root=Get-WallpaperLauncherDirectory $root $PSScriptRoot}
     $folder=Join-Path $root 'startup-support';$record=Get-Content -LiteralPath (Join-Path $folder 'cache.json') -Raw -ErrorAction Stop|ConvertFrom-Json -ErrorAction Stop
     if($record.schemaVersion -ne 1){return $false}
     foreach($file in @('CleanProcess.cs','TcpListeners.cs','ClientWindow.cs')){

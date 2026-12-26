@@ -9,13 +9,41 @@ using System.Threading;
 using System.Windows.Forms;
 
 internal static class CodexEntry {
+ static string Bootstrap(string root){return (string)AppDomain.CurrentDomain.GetData("Bridge.Script")??File.ReadAllText(Path.Combine(root,"launch-script.txt")).Trim();}
+ static string LauncherDirectory{get{return (string)AppDomain.CurrentDomain.GetData("Bridge.Launcher")??AppDomain.CurrentDomain.BaseDirectory;}}
  [DllImport("shell32.dll", CharSet=CharSet.Unicode)]
  private static extern int SetCurrentProcessExplicitAppUserModelID(string id);
  [DllImport("user32.dll",SetLastError=true)]private static extern bool AllowSetForegroundWindow(int processId);
+ [StructLayout(LayoutKind.Sequential)]struct LastInput {public uint size,time;}
+ [DllImport("user32.dll")]static extern bool GetLastInputInfo(ref LastInput input);
+ static uint? InputStamp(){
+  var input=new LastInput{size=8};
+  return GetLastInputInfo(ref input)?(uint?)input.time:null;
+ }
+ // Only the entry holding the click can fall through to a normal bootstrap.
+ // A later user action may be a Quit. A changed binding belongs to another request.
+ static bool FinishExit(string root,Process client,int port,string browser,string target,long handle,long cookie,uint? stamp,bool acknowledged){
+  bool retry=false;
+  try{
+   var hint=Read(root,"main-window.json");
+   var endpoint=Read(root,"cdp-endpoint.json");
+   retry=!acknowledged&&client.HasExited&&stamp.HasValue&&!Starting(root)
+    &&Convert.ToInt32(hint["clientId"])==client.Id&&Convert.ToInt64(hint["handle"])==handle
+    &&Convert.ToInt64(hint["cookie"])==cookie&&(string)hint["mainTarget"]==target&&(string)hint["browserId"]==browser
+    &&Convert.ToInt32(endpoint["processId"])==client.Id&&(string)endpoint["browserId"]==browser
+    &&CodexWallpaperBridge.TcpListeners.Read(port).Length==0&&InputStamp()==stamp;
+  }catch{retry=false;}
+  try{
+   var report=new {kind="native-existing-main-window",rootPid=client.Id,activationMode="client-exited",
+    activationResult=retry?"bootstrap-once":"exit-preserved",restoreAcknowledged=acknowledged,checkedAt=DateTimeOffset.UtcNow.ToString("o")};
+   File.WriteAllText(Path.Combine(root,"activation-status.json"),new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(report));
+  }catch{}
+  return !retry;
+ }
  private static string FindRuntime(string environmentName,string setting,string executable,string standard) {
   string configured=Environment.GetEnvironmentVariable(environmentName);
   if(!String.IsNullOrEmpty(configured)&&Path.IsPathRooted(configured)&&File.Exists(configured))return configured;
-  try{var runtime=Read(AppDomain.CurrentDomain.BaseDirectory,"launcher-runtime.json");configured=Convert.ToString(runtime[setting]);if(Path.IsPathRooted(configured)&&File.Exists(configured)&&String.Equals(Path.GetFileName(configured),executable,StringComparison.OrdinalIgnoreCase))return configured;}catch{}
+  try{var runtime=Read(LauncherDirectory,"launcher-runtime.json");configured=Convert.ToString(runtime[setting]);if(Path.IsPathRooted(configured)&&File.Exists(configured)&&String.Equals(Path.GetFileName(configured),executable,StringComparison.OrdinalIgnoreCase))return configured;}catch{}
   foreach(string directory in (Environment.GetEnvironmentVariable("PATH")??"").Split(Path.PathSeparator)) {
    try { string candidate=Path.Combine(directory.Trim('"'),executable);if(Path.IsPathRooted(candidate)&&File.Exists(candidate))return candidate; } catch { }
   }
@@ -52,8 +80,10 @@ internal static class CodexEntry {
     verifiedPid=pid;verifiedHandle=handle;
     string verifiedBinding=String.Format(System.Globalization.CultureInfo.InvariantCulture,"{0}:{1}:{2}:{3}:{4}:{5}:{6}",pid,ticks,handle,cookie,port,browser,mainTarget);
     identityMs=clock.Elapsed.TotalMilliseconds;
+    uint? stamp=inspect?null:InputStamp();
     if(!inspect){
      bool visible=WindowShown(handle)&&!ReportedHidden(root,browser,mainTarget);
+     if(p.HasExited)return FinishExit(root,p,port,browser,mainTarget,handle,cookie,stamp,false);
      if(visibleOnly&&!visible)return false;
      attempted=true;
      if(visible){
@@ -62,12 +92,12 @@ internal static class CodexEntry {
       activationMode="verified-window-restore";
       foregroundGranted=AllowSetForegroundWindow(pid);if(!foregroundGranted)foregroundGrantError=Marshal.GetLastWin32Error();
       var restoreClock=Stopwatch.StartNew();
-      try{restoreTransport=ShowCurrentMain(root,port,browser,mainTarget,handle,pid,executable,ticks,cookie,ref requested);}
+      try{restoreTransport=ShowCurrentMain(root,port,browser,mainTarget,handle,pid,executable,ticks,cookie,ref requested);requested=true;}
       catch(Exception){
        // The registered application has already received this click. Never
        // repeat it via the bootstrap, even if the renderer is slow or exits.
        if(requested)throw;
-       if(p.WaitForExit(250))return false;
+       if(p.WaitForExit(250))return FinishExit(root,p,port,browser,mainTarget,handle,cookie,stamp,false);
        if(!WallpaperClientWindow.Bound(handle,pid,cookie))throw;
        // A visible frame alone cannot confirm that the renderer resumed.
        binding=verifiedBinding;return false;
@@ -77,14 +107,10 @@ internal static class CodexEntry {
      var foregroundClock=Stopwatch.StartNew();
      if(WindowShown(handle)&&!WallpaperClientWindow.Foreground(handle))WallpaperClientWindow.Activate(handle,pid,executable,ticks,cookie);
      foregroundMs=foregroundClock.Elapsed.TotalMilliseconds;
-     // The native bridge already acknowledged the hidden page's restore.
-     // Keep the existing exit-race fallback for a window merely found visible.
+     // Do not extend a confirmed restore or a healthy visible-window activation.
      exitWaitBudgetMs=visible?100:0;
      double beforeExitCheck=clock.Elapsed.TotalMilliseconds;
-     if(p.WaitForExit(exitWaitBudgetMs)){
-      if(requested)throw new IOException("Codex 在恢复显示期间退出。");
-      return false;
-     }
+     if(p.WaitForExit(exitWaitBudgetMs))return FinishExit(root,p,port,browser,mainTarget,handle,cookie,stamp,requested);
      exitCheckMs=clock.Elapsed.TotalMilliseconds-beforeExitCheck;
      if(!visible){
       var wait=Stopwatch.StartNew();
@@ -93,20 +119,26 @@ internal static class CodexEntry {
      }
      if(!WindowShown(handle)){
       if(requested)throw new IOException("Codex 已收到唤回请求，但主窗口尚未显示。");
-      if(visible)return false; // The window was withdrawn while accepting the click.
+      if(visible)return !p.WaitForExit(500)||FinishExit(root,p,port,browser,mainTarget,handle,cookie,stamp,false);
       if(!WallpaperClientWindow.Bound(handle,pid,cookie))throw new IOException("Codex 主窗口绑定已变化，已保留客户端。");
       binding=verifiedBinding;return false;
      }
     }
-    p.Refresh();if(p.HasExited){
-     if(requested)throw new IOException("Codex 在恢复显示期间退出。");
-     return false;
-    }
+    p.Refresh();if(p.HasExited)return inspect?false:FinishExit(root,p,port,browser,mainTarget,handle,cookie,stamp,requested);
     if(!WallpaperClientWindow.Bound(handle,pid,cookie))throw new IOException("唤回期间主窗口身份发生变化，现有客户端已保留。");
     bool needsRepair=true;
     try{var state=Read(root,"runtime-status.json");double age=(DateTimeOffset.UtcNow-DateTimeOffset.Parse((string)state["updatedAt"])).TotalSeconds;string phase=Convert.ToString(state["phase"]);needsRepair=age<0||age>12||Convert.ToString(state["browserId"])!=browser||Convert.ToInt32(state["cdpPort"])!=port||Array.IndexOf(new[]{"background-rendered","background-disabled","realtime-capture-active","realtime-capture-paused"},phase)<0;
      if(!needsRepair){using(var host=Process.GetProcessById(Convert.ToInt32(state["pid"])))needsRepair=host.HasExited||!String.Equals(host.ProcessName,"node",StringComparison.OrdinalIgnoreCase);}
     }catch{needsRepair=true;}
+    // An unacknowledged visible window with a dead host can be draining.
+    // Resolve the pinned process before handing this click to attach-only repair.
+    if(!inspect&&needsRepair&&!requested&&!visibleOnly){
+     exitWaitBudgetMs+=500;
+     var drain=Stopwatch.StartNew();
+     if(p.WaitForExit(500))return FinishExit(root,p,port,browser,mainTarget,handle,cookie,stamp,false);
+     exitCheckMs+=drain.Elapsed.TotalMilliseconds;
+     if(!WallpaperClientWindow.Bound(handle,pid,cookie)||!WindowShown(handle))return true;
+    }
     if(needsRepair)binding=verifiedBinding;
     bool foreground=WallpaperClientWindow.Foreground(handle);
     var report=new System.Collections.Generic.Dictionary<string,object>{{"kind","native-existing-main-window"},{"activationMode",activationMode},{"activationResult",inspect?"inspected":foreground?"foreground":"restored-without-foreground"},{"foregroundPermissionGranted",foregroundGranted},{"foregroundPermissionError",foregroundGrantError},{"sameClient",true},{"rootPid",pid},{"handle",handle},{"inspectOnly",inspect},{"visible",WallpaperClientWindow.Visible(handle)},{"minimized",WallpaperClientWindow.Minimized(handle)},{"foreground",foreground},{"repairNeeded",needsRepair},{"exitWaitBudgetMs",exitWaitBudgetMs},{"exitCheckMs",exitCheckMs},{"elapsedMs",clock.Elapsed.TotalMilliseconds},{"checkedAt",DateTimeOffset.UtcNow.ToString("o")}};
@@ -198,16 +230,17 @@ internal static class CodexEntry {
   }catch(Exception error){
    if(dispatched)throw new IOException("Codex 内部显示状态未及时恢复。",error);
   }
-  ShowCurrentMainWithHelper(root,port,browser,mainTarget);
+  ShowCurrentMainWithHelper(root,port,browser,mainTarget,ref requested);
   return "node-helper";
  }
- static void ShowCurrentMainWithHelper(string root,int port,string browser,string mainTarget){
+ static void ShowCurrentMainWithHelper(string root,int port,string browser,string mainTarget,ref bool requested){
   if(!System.Text.RegularExpressions.Regex.IsMatch(mainTarget??"","^[a-fA-F0-9]+$"))throw new IOException("Codex 主窗口标识不可用；现有客户端已保留。");
-  string bootstrap=File.ReadAllText(Path.Combine(root,"launch-script.txt")).Trim(),helper=Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(bootstrap)),"src","activate-client.mjs");
+  string bootstrap=Bootstrap(root),helper=Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(bootstrap)),"src","activate-client.mjs");
   if(!File.Exists(helper))throw new IOException("Codex 主窗口恢复模块缺失，现有客户端已保留。");
   string token=Guid.NewGuid().ToString("N"),output=Path.Combine(root,"activation-"+token+".out"),error=Path.Combine(root,"activation-"+token+".err");
   var info=new ProcessStartInfo{FileName=FindNode(),Arguments="\""+helper+"\" --cdp-port "+port+" --browser-id "+browser+" --main-target "+mainTarget+" --no-wait --show-bound",UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,WorkingDirectory=Path.GetDirectoryName(helper)};
   try{using(var child=WallpaperCleanProcess.Start(info,output,error)){
+   requested=true; // The transport may have delivered the request before a timeout.
    // Keep the foreground grant with Codex. Granting the transport helper would
    // revoke it from Codex; this Node child never activates a native window.
    if(!child.WaitForExit(6000))throw new IOException("Codex 内部显示状态未及时恢复，现有客户端已保留。");
@@ -218,7 +251,7 @@ internal static class CodexEntry {
   }}finally{try{if(File.Exists(output))File.Delete(output);if(File.Exists(error))File.Delete(error);}catch{}}
  }
  static void WarmRepair(string root,string binding){
-  try{if(Starting(root))return;string script=File.ReadAllText(Path.Combine(root,"launch-script.txt")).Trim();if(!File.Exists(script))return;
+  try{if(Starting(root))return;string script=Bootstrap(root);if(!File.Exists(script))return;
    var info=new ProcessStartInfo{FileName=FindPowerShell(),Arguments="-NoProfile -NonInteractive -File \""+script+"\" -AttachOnly -WarmBinding "+binding,UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,WorkingDirectory=Path.GetDirectoryName(script)};
    info.EnvironmentVariables["CODEX_WALLPAPER_DATA_DIR"]=root;info.EnvironmentVariables["CODEX_WALLPAPER_PWSH"]=FindPowerShell();info.EnvironmentVariables["CODEX_WALLPAPER_NODE"]=FindNode();using(var child=WallpaperCleanProcess.Start(info)){}
   }catch{}
@@ -229,6 +262,9 @@ internal static class CodexEntry {
    bool acquired=false;
    try{
     acquired=Acquire(entryLock,0);
+    if(!acquired&&args.Length==1&&(args[0]=="--check-runtime"||args[0]=="--inspect-warm")){
+     Environment.ExitCode=3;return;
+    }
     if(!acquired&&args.Length==1&&args[0]=="--recover-wallpaper"){
      acquired=Acquire(entryLock,65000);
      if(!acquired){Environment.ExitCode=1;message="上一次接入仍在处理，请稍后重新恢复壁纸。";}
@@ -262,7 +298,7 @@ internal static class CodexEntry {
   try {
    if(afterUpdate){
     long record;if(args.Length!=2||!Int64.TryParse(args[1],out record)||record<=0){Environment.ExitCode=1;return;}
-    string bootstrap=File.ReadAllText(Path.Combine(dataRoot,"launch-script.txt")).Trim();
+    string bootstrap=Bootstrap(dataRoot);
     string runner=Path.Combine(Path.GetDirectoryName(bootstrap),"AfterUpdateReconnect.ps1");
     if(!File.Exists(runner))throw new FileNotFoundException("Update reconnect runner unavailable");
     var updateInfo=new ProcessStartInfo{FileName=FindPowerShell(),Arguments="-NoProfile -NonInteractive -File \""+runner+"\" -Root \""+dataRoot.TrimEnd(Path.DirectorySeparatorChar)+"\" -EventRecordId "+record,UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,WorkingDirectory=Path.GetDirectoryName(runner)};
@@ -276,7 +312,7 @@ internal static class CodexEntry {
    // Every entry checks the currently registered package. The bootstrap reuses
    // a healthy client/host without loading the wallpaper a second time.
    }
-   string script=File.ReadAllText(Path.Combine(dataRoot,"launch-script.txt")).Trim();
+   string script=Bootstrap(dataRoot);
    if(!File.Exists(script))throw new FileNotFoundException("Launcher source moved; rebuild the launcher.");
    var info=new ProcessStartInfo {
     FileName=FindPowerShell(),
@@ -305,7 +341,7 @@ internal static class CodexEntry {
      if(!process.WaitForExit(45000)){process.Kill();throw new IOException("运行环境自检超时，已停止本次自检进程。");}
      string output=File.ReadAllText(inspectOut),error=File.ReadAllText(inspectError);
      File.WriteAllText(Path.Combine(dataRoot,"entry-runtime-check.log"),output+error);
-     var result=new System.Collections.Generic.Dictionary<string,object>{{"powerShell",info.FileName},{"node",node},{"exitCode",process.ExitCode},{"inspectOnly",true},{"checkedAt",DateTimeOffset.UtcNow.ToString("o")}};
+     var result=new System.Collections.Generic.Dictionary<string,object>{{"entryPid",Process.GetCurrentProcess().Id},{"script",script},{"powerShell",info.FileName},{"node",node},{"exitCode",process.ExitCode},{"inspectOnly",true},{"checkedAt",DateTimeOffset.UtcNow.ToString("o")}};
      File.WriteAllText(Path.Combine(dataRoot,"entry-runtime-check.json"),new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(result));
      if(process.ExitCode!=0)throw new IOException("运行环境自检失败，请查看 entry-runtime-check.log。");
     }

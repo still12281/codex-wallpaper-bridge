@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$DataDirectory,[switch]$CheckOnly,[switch]$SkipDependencyInstall,[switch]$SkipPreparation,[switch]$NoShortcuts,
+param([string]$DataDirectory,[ValidatePattern('^[a-f0-9]{32}$')][string]$SetupId,[switch]$CompleteSetup,[switch]$CheckOnly,[switch]$SkipDependencyInstall,[switch]$SkipPreparation,[switch]$NoShortcuts,
   [ValidateSet('ask','separate','replace','none')][string]$ShortcutMode='ask',
   [ValidateSet('ask','enable','keep','disable')][string]$UpdateReconnect='ask',
   [ValidateSet('enable','keep','disable')][string]$LoginStartup='keep',
@@ -19,11 +19,17 @@ try{
   if(-not [Environment]::Is64BitOperatingSystem -or $env:OS -ne 'Windows_NT'){throw 'Windows x64 is required.'}
   if($env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -and $env:PROCESSOR_ARCHITEW6432 -ne 'AMD64'){throw 'This launcher targets Windows x64.'}
   if(-not [IO.Path]::IsPathRooted($installDataRoot) -or $installDataRoot -match '^[A-Za-z]:[^\\/]'){throw 'DataDirectory must be absolute.'}
-  $installDataRoot=[IO.Path]::GetFullPath($installDataRoot)
+  $installDataRoot=[IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($installDataRoot))
   # Discover only; do not activate, close or change the official client.
   . (Join-Path $installSourceRoot 'vendor/codex-dynamic-skin/scripts/common-windows.ps1')
   . (Join-Path $PSScriptRoot 'LaunchPolicy.ps1')
   $installCodex=Get-WallpaperRegisteredCodex
+  . (Join-Path $PSScriptRoot 'InstallActivation.ps1')
+  if($CompleteSetup){
+    if(-not $SetupId -or $CheckOnly){throw 'Missing setup transaction ID.'}
+    Complete-WallpaperInstallation $installDataRoot $SetupId (Get-WallpaperInstallDependency 'node') (Get-Process -Id $PID).Path $installCodex
+    exit 0
+  }
   $installPolicyPath=Join-Path $installDataRoot 'installation.json';$installPrevious=$null
   if(Test-Path -LiteralPath $installPolicyPath){$installPrevious=Get-Content -LiteralPath $installPolicyPath -Raw -ErrorAction Stop|ConvertFrom-Json}
   if($NoShortcuts){$ShortcutMode='none'}
@@ -97,56 +103,13 @@ try{
     $prepareComponent=$null
   }
   Write-Host 'Building the unified entry ...'
-  & $installResolved.pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $installDirectory 'windows/Build-Launcher.ps1') -DeferLaunchScript
-  if($LASTEXITCODE -ne 0){throw 'Entry build failed; see the compiler message above.'}
-  & $installResolved.pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $installDirectory 'windows/Prepare-TaskbarEntry.ps1')
-  if($LASTEXITCODE -ne 0){throw 'Shortcut preparation failed; see the message above.'}
-  Copy-Item -LiteralPath (Join-Path $installDirectory 'Repair.cmd') -Destination (Join-Path $installDataRoot 'Repair.cmd') -Force -ErrorAction Stop
-  $installEntry=Join-Path $installDataRoot 'CodexEntry.exe';$installLink=Join-Path $installDataRoot 'Codex.lnk'
-  if($installChoices.shortcutMode -eq 'separate' -and $installPrevious.shortcutMode -eq 'replace'){
-    $restored=@(& (Join-Path $installDirectory 'windows/Restore-Shortcuts.ps1') -Root $installDataRoot)
-    if(@($restored|Where-Object error).Count){throw 'Could not restore all original shortcuts. Inspect Restore-Shortcuts.ps1 output before switching modes.'}
-    if(@($restored|Where-Object reason -eq 'shortcut-modified-preserved').Count){Write-Warning 'User-modified shortcuts were preserved while switching to separate mode.'}
-  }
+  $installEntry=Join-Path $installDataRoot 'CodexEntry.exe'
   $installPolicy=[ordered]@{schemaVersion=1;shortcutMode=$installChoices.shortcutMode;updateReconnect=$installChoices.updateReconnect;videoTools=[bool]$videoTools;nativeCapture=[bool]$nativeCapture}
-  [IO.File]::WriteAllText($installPolicyPath,($installPolicy|ConvertTo-Json),[Text.UTF8Encoding]::new($false))
-  if($installChoices.shortcutMode -eq 'separate'){
-    $installDesktop=Join-Path ([Environment]::GetFolderPath('Desktop')) 'Codex Wallpaper.lnk'
-    $installMenu=Join-Path ([Environment]::GetFolderPath('Programs')) 'Codex Wallpaper Bridge/Codex Wallpaper.lnk'
-    Publish-WallpaperInstallShortcut $installLink $installDesktop $installEntry
-    Publish-WallpaperInstallShortcut $installLink $installMenu $installEntry
-  }
-  elseif($installChoices.shortcutMode -eq 'replace'){
-    . (Join-Path $installDirectory 'windows/StartupHealth.ps1')
-    $replacement=Install-WallpaperReplacementShortcuts -Root $installDataRoot -CodexAppId $installCodex.AppUserModelId
-    if($replacement.createdFallback){Write-Host 'No original or existing managed .lnk found. Created a desktop Codex shortcut; Store registration and taskbar pins remain unchanged.'}
-  }
-  $launchScript=Join-Path $installDataRoot 'launch-script.txt'
-  $activateBeforeIntegrations=-not $PanelUpdateId -and
-    ($installChoices.updateReconnect -ne 'keep' -or $LoginStartup -ne 'keep') -and
-    -not (Test-Path -LiteralPath $launchScript)
-  $nextLaunchScript=if($PanelUpdateId){
-    Join-Path $installDataRoot ('updates/'+$PanelUpdateId+'/launch-script.pending')
-  }else{$launchScript+'.'+[guid]::NewGuid().ToString('N')+'.next'}
-  $bootstrapScript=Join-Path $installDirectory 'windows/Start-CodexWallpaper.ps1'
-  if($activateBeforeIntegrations){
-    # A failed optional change must leave the first installation usable. Upgrades retain their old pointer.
-    [IO.File]::WriteAllText($nextLaunchScript,$bootstrapScript,[Text.UTF8Encoding]::new($false))
-    [IO.File]::Move($nextLaunchScript,$launchScript,$false)
-  }
-  if($installChoices.updateReconnect -in @('enable','disable')){
-    $updateArguments=@('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $installDirectory 'windows/Install-UpdateReconnect.ps1'),'-Root',$installDataRoot)
-    if($installChoices.updateReconnect -eq 'disable'){$updateArguments+='-Uninstall'}
-    & $installResolved.pwsh @updateArguments
-    if($LASTEXITCODE -ne 0){throw 'Base installation completed, but the update-recovery task could not be changed. See docs/INSTALL.zh-CN.md.'}
-  }
-  if($LoginStartup -ne 'keep'){
-    & $installResolved.pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $installDirectory 'windows/Set-LoginStartup.ps1') -Root $installDataRoot -Mode $LoginStartup
-    if($LASTEXITCODE -ne 0){throw 'Base installation completed, but login startup could not be changed. See docs/LOGIN-STARTUP.zh-CN.md.'}
-  }
-  if(-not $activateBeforeIntegrations){[IO.File]::WriteAllText($nextLaunchScript,$bootstrapScript,[Text.UTF8Encoding]::new($false))}
-  [ordered]@{installed=$true;source=$installDirectory;videoTools=[bool]$installResolved.ffmpeg;nativeCapturePrepared=($nativeCapture -and -not $SkipPreparation);entry=$installEntry;dataDirectory=$installDataRoot;shortcutMode=$installChoices.shortcutMode;updateReconnect=$installChoices.updateReconnect;loginStartup=$LoginStartup;preparationSkipped=[bool]$SkipPreparation;clientStarted=$false} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $installDataRoot 'install-status.json') -Encoding UTF8 -ErrorAction Stop
-  if(-not $PanelUpdateId -and -not $activateBeforeIntegrations){[IO.File]::Move($nextLaunchScript,$launchScript,$true)}
+  $status=[ordered]@{installed=$true;source=$installDirectory;videoTools=[bool]$installResolved.ffmpeg;nativeCapturePrepared=($nativeCapture -and -not $SkipPreparation);entry=$installEntry;dataDirectory=$installDataRoot;shortcutMode=$installChoices.shortcutMode;updateReconnect=$installChoices.updateReconnect;loginStartup=$LoginStartup;preparationSkipped=[bool]$SkipPreparation;clientStarted=$false}
+  $transactionId=if($SetupId){$SetupId}else{[guid]::NewGuid().ToString('N')}
+  $null=New-WallpaperInstallPlan $installDataRoot $installDirectory $transactionId $PanelUpdateId $installPolicy $status
+  if($SetupId){Write-Host 'Entry prepared. Awaiting setup completion.';exit 0}
+  Complete-WallpaperInstallation $installDataRoot $transactionId $installResolved.node $installResolved.pwsh $installCodex
   Write-Host ''
   Write-Host 'Installed. Save drafts, exit ordinary Codex normally, then open the selected wallpaper entry.' -ForegroundColor Green
   Write-Host ('Entry: '+$installEntry)

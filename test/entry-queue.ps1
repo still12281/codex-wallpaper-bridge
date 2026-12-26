@@ -39,6 +39,10 @@ try{
     if($clock.Elapsed.TotalSeconds -gt 7 -or $first.HasExited){throw 'First entry did not reach its bootstrap'}
     Start-Sleep -Milliseconds 20
   }
+  $info.Arguments='--check-runtime'
+  $busy=[Diagnostics.Process]::Start($info)
+  try{if(-not $busy.WaitForExit(5000) -or $busy.ExitCode -ne 3){throw 'A busy launcher reported a successful inspection'}}
+  finally{$busy.Dispose();$info.Arguments=''}
   $second=[Diagnostics.Process]::Start($info)
   $pending=[Threading.Mutex]::new($false,"Local\CodexWallpaperBridge.Entry.Pending.$suffix")
   try{

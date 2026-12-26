@@ -91,17 +91,27 @@ function Install-WallpaperReplacementShortcuts {
   [pscustomobject]@{replaced=@($replaced|Where-Object changed).Count;existingManaged=$existing;createdFallback=$created}
 }
 function Publish-WallpaperInstallShortcut([string]$Source,[string]$Destination,[string]$Entry) {
-  $shell=New-Object -ComObject WScript.Shell
-  try{
-  if(Test-Path -LiteralPath $Destination){
-    $existing=$shell.CreateShortcut($Destination)
-    try{if(-not $existing.TargetPath -or [IO.Path]::GetFullPath($existing.TargetPath) -ine [IO.Path]::GetFullPath($Entry) -or $existing.Arguments){throw "Shortcut belongs to another program or has custom arguments; preserved: $Destination"}}finally{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($existing)}
-  }
-  [void](New-Item -ItemType Directory -Path (Split-Path -Parent $Destination) -Force -ErrorAction Stop)
-  Copy-Item -LiteralPath $Source -Destination $Destination -Force -ErrorAction Stop
   $root=Split-Path -Parent $Entry;$recordPath=Join-Path $root 'managed-shortcuts.json'
   $links=if(Test-Path -LiteralPath $recordPath){@((Get-Content -LiteralPath $recordPath -Raw -ErrorAction Stop|ConvertFrom-Json).links)}else{@()}
-  $links=@($links|Where-Object {$_.path -ine [IO.Path]::GetFullPath($Destination)})+@([ordered]@{path=[IO.Path]::GetFullPath($Destination);entry=[IO.Path]::GetFullPath($Entry);sha256=(Get-FileHash -LiteralPath $Destination -Algorithm SHA256 -ErrorAction Stop).Hash})
-  [IO.File]::WriteAllText($recordPath,(@{schemaVersion=1;links=$links}|ConvertTo-Json -Depth 5),[Text.UTF8Encoding]::new($false))
-  }finally{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)}
+  $target=[IO.Path]::GetFullPath($Destination)
+  $hash=(Get-FileHash -LiteralPath $Source -Algorithm SHA256 -ErrorAction Stop).Hash
+  if(Test-Path -LiteralPath $Destination){
+    $shell=New-Object -ComObject WScript.Shell
+    try{
+      $existing=$shell.CreateShortcut($Destination)
+      try{if(-not $existing.TargetPath -or [IO.Path]::GetFullPath($existing.TargetPath) -ine [IO.Path]::GetFullPath($Entry) -or $existing.Arguments){throw "Shortcut belongs to another program or has custom arguments; preserved: $Destination"}}finally{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($existing)}
+    }finally{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)}
+    # The target is stable across versions. Leave edits to the icon, hotkey,
+    # description and window state alone, including links with no ownership record.
+    return
+  }
+  [void](New-Item -ItemType Directory -Path (Split-Path -Parent $Destination) -Force -ErrorAction Stop)
+  $links=@($links|Where-Object {$_.path -ine $target})+@([ordered]@{path=$target;entry=[IO.Path]::GetFullPath($Entry);sha256=$hash})
+  $next=$recordPath+'.'+[guid]::NewGuid().ToString('N')+'.next'
+  [IO.File]::WriteAllText($next,(@{schemaVersion=1;links=$links}|ConvertTo-Json -Depth 5),[Text.UTF8Encoding]::new($false))
+  [IO.File]::Move($next,$recordPath,$true)
+  $stage=$target+'.'+[guid]::NewGuid().ToString('N')+'.next'
+  [IO.File]::Copy($Source,$stage)
+  if((Get-FileHash -LiteralPath $stage -Algorithm SHA256 -ErrorAction Stop).Hash -cne $hash){throw 'Shortcut changed during installation.'}
+  [IO.File]::Move($stage,$target)
 }

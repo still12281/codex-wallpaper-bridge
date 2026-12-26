@@ -18,7 +18,10 @@ if(-not (Test-Path -LiteralPath $CompilerPath -PathType Leaf)){throw 'Inno Setup
 [void][IO.Directory]::CreateDirectory($OutputDirectory)
 $file=Join-Path $OutputDirectory ('CodexWallpaperBridge-'+$version+'-Setup.exe')
 if(Test-Path -LiteralPath $file){throw 'Output already exists; use a fresh build directory.'}
-& $CompilerPath ('/DPayloadRoot='+$SourceDirectory) ('/DAppVersion='+$version) ('/DBuildOutput='+$OutputDirectory) (Join-Path $SourceDirectory 'windows/installer/CodexWallpaperBridge.iss')
+$payload=& $node (Join-Path $SourceDirectory 'tools/install-source.mjs') --data-dir (Join-Path $OutputDirectory 'payload-build')
+if($LASTEXITCODE -ne 0){throw 'Cannot prepare the verified installer payload.'}
+$payloadRoot=($payload|ConvertFrom-Json).directory
+& $CompilerPath ('/DPayloadRoot='+$payloadRoot) ('/DAppVersion='+$version) ('/DBuildOutput='+$OutputDirectory) (Join-Path $payloadRoot 'windows/installer/CodexWallpaperBridge.iss')
 if($LASTEXITCODE -ne 0){throw 'Inno Setup compilation failed.'}
 $hash=(Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText($file+'.sha256',($hash+'  '+[IO.Path]::GetFileName($file)+"`n"),[Text.UTF8Encoding]::new($false))

@@ -116,18 +116,11 @@ Filename: "{app}\installation.ini"; Section: "Install"; Key: "PowerShell"; Strin
 Type: files; Name: "{app}\installation.ini"
 
 [Code]
-const
-  MoveFileReplaceExisting = 1;
-  MoveFileWriteThrough = 8;
-
 var
   DataPage: TInputDirWizardPage;
   OptionsPage: TWizardPage;
   ShortcutBox, RecoveryBox, LoginBox: TNewComboBox;
   PreviousRoot, ResultIni, BackendLog, PanelUpdateId, PanelUpdateDirectory: String;
-
-function MoveFileEx(const ExistingFileName, NewFileName: String; Flags: DWORD): Boolean;
-  external 'MoveFileExW@kernel32 stdcall';
 
 function Q(const Value: String): String;
 begin
@@ -321,21 +314,15 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
-var Marker: String;
+var Params, SetupId: String; ExitCode: Integer;
 begin
-  if (CurStep = ssDone) and (PanelUpdateDirectory <> '') then begin
-    Marker := PanelUpdateDirectory + '\setup-complete';
-    if not SaveStringToFile(Marker + '.next', PanelUpdateId, False) then begin
-      Log('Could not stage update completion receipt.');
-      exit;
-    end;
-    if not MoveFileEx(PanelUpdateDirectory + '\launch-script.pending', DataRoot('') + '\launch-script.txt',
-      MoveFileReplaceExisting or MoveFileWriteThrough) then begin
-      Log('Could not activate the staged Bridge launcher. The previous entry is retained.');
-      exit;
-    end;
-    if not RenameFile(Marker + '.next', Marker) then
-      Log('New Bridge activated. Could not publish update completion receipt.');
+  if CurStep = ssPostInstall then begin
+    SetupId := GetIniString('Install', 'SetupId', '', ResultIni);
+    Params := '-NoProfile -ExecutionPolicy Bypass -File ' + Q(ExpandConstant('{app}\payload\windows\Install-Wallpaper.ps1')) +
+      ' -DataDirectory ' + Q(DataRoot('')) + ' -CompleteSetup -SetupId ' + Q(SetupId);
+    if (Length(SetupId) <> 32) or
+       not Exec(InstalledPowerShell(''), Params, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) or (ExitCode <> 0) then
+      RaiseException(CustomMessage('Failed') + #13#10 + BackendLog);
   end;
 end;
 

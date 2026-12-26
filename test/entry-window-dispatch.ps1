@@ -1,3 +1,4 @@
+param([ValidateSet('immediate','delayed','later-input','replacement')][string]$ExitCase='immediate')
 $ErrorActionPreference='Stop'
 
 $root=Join-Path ([IO.Path]::GetTempPath()) ('cwb-entry-window-'+[guid]::NewGuid().ToString('N'))
@@ -7,6 +8,7 @@ $suffix=[guid]::NewGuid().ToString('N')
 $source=[IO.File]::ReadAllText((Join-Path $windows 'CodexEntry.cs'))
 $source=$source.Replace('Entry.9335',"Entry.$suffix").Replace('Entry.Pending.9335',"Entry.Pending.$suffix")
 $source=$source.Replace('WallpaperCleanProcess.MatchesAppLink(alias,family,appId,executable)','WallpaperClientWindow.Registered()')
+$source=$source.Replace('GetLastInputInfo(ref input)?(uint?)input.time:null','WallpaperClientWindow.InputStamp()')
 $entrySource=Join-Path $root 'CodexEntry.cs'
 [IO.File]::WriteAllText($entrySource,$source,[Text.UTF8Encoding]::new($true))
 
@@ -21,6 +23,10 @@ internal static class WallpaperIdentity {
  internal static bool Official(Process p){return p.Id==int.Parse(Environment.GetEnvironmentVariable("CWB_FIXTURE_PID"));}
 }
 internal static class WallpaperClientWindow {
+ internal static uint InputStamp(){
+  string marker=Environment.GetEnvironmentVariable("CWB_FIXTURE_EXIT_MARKER");
+  return Environment.GetEnvironmentVariable("CWB_EXIT_CASE")=="later-input"&&File.Exists(marker)?2u:1u;
+ }
  internal static bool Bound(long h,int p,long c){return h==123&&c==456&&p==int.Parse(Environment.GetEnvironmentVariable("CWB_FIXTURE_PID"));}
  internal static bool Visible(long h){
   var marker=Environment.GetEnvironmentVariable("CWB_FIXTURE_EXIT_MARKER");
@@ -29,7 +35,7 @@ internal static class WallpaperClientWindow {
    File.WriteAllText(marker,"accepted");
    // Synchronize the exit case with the real fixture process, independent of
    // PowerShell shutdown latency. Delayed exits are a separate dispatch case.
-   if(!exiting.WaitForExit(3000))throw new TimeoutException();
+   if(Environment.GetEnvironmentVariable("CWB_EXIT_CASE")=="immediate"&&!exiting.WaitForExit(3000))throw new TimeoutException();
   }
   var showMarker=Environment.GetEnvironmentVariable("CWB_FIXTURE_SHOWN_MARKER");
   return string.IsNullOrEmpty(showMarker)||File.Exists(showMarker);
@@ -52,7 +58,14 @@ internal static class WallpaperClientWindow {
 namespace CodexWallpaperBridge {
  internal class Listener {public int OwningProcess;public string LocalAddress;}
  internal static class TcpListeners {
-  internal static Listener[] Read(int port){return new[]{new Listener{OwningProcess=int.Parse(Environment.GetEnvironmentVariable("CWB_FIXTURE_PID")),LocalAddress="127.0.0.1"}};}
+  internal static Listener[] Read(int port){
+   int pid=int.Parse(Environment.GetEnvironmentVariable("CWB_FIXTURE_PID"));
+   if(File.Exists(Environment.GetEnvironmentVariable("CWB_FIXTURE_EXIT_MARKER"))){
+    if(Environment.GetEnvironmentVariable("CWB_EXIT_CASE")!="replacement")return new Listener[0];
+    pid++;
+   }
+   return new[]{new Listener{OwningProcess=pid,LocalAddress="127.0.0.1"}};
+  }
  }
 }
 '@)
@@ -70,6 +83,7 @@ $signal=Join-Path $PSScriptRoot 'fixture-exit'
 [IO.File]::WriteAllText((Join-Path $PSScriptRoot 'fixture-ready'),'yes')
 $timeout=[Diagnostics.Stopwatch]::StartNew()
 while(-not [IO.File]::Exists($signal) -and $timeout.Elapsed.TotalSeconds -lt 20){Start-Sleep -Milliseconds 10}
+if($env:CWB_EXIT_CASE -ne 'immediate'){Start-Sleep -Milliseconds 275}
 '@)
 [IO.File]::WriteAllText($bootstrap,@'
 [IO.File]::AppendAllText((Join-Path $PSScriptRoot 'bootstrap-ran'),(ConvertTo-Json -InputObject @($args) -Compress)+[Environment]::NewLine)
@@ -79,6 +93,7 @@ while(-not [IO.File]::Exists($signal) -and $timeout.Elapsed.TotalSeconds -lt 20)
 $pwsh=(Get-Process -Id $PID).Path
 $info=[Diagnostics.ProcessStartInfo]::new($pwsh,('-NoProfile -File "'+$fixture+'"'))
 $info.UseShellExecute=$false;$info.CreateNoWindow=$true
+$info.Environment['CWB_EXIT_CASE']=$ExitCase
 $fakeRoot=[Diagnostics.Process]::Start($info)
 try{
   $clock=[Diagnostics.Stopwatch]::StartNew()
@@ -97,6 +112,7 @@ try{
   $entryInfo=[Diagnostics.ProcessStartInfo]::new($entry)
   $entryInfo.UseShellExecute=$false;$entryInfo.CreateNoWindow=$true
   $entryInfo.Environment['CWB_FIXTURE_PID']=[string]$fakeRoot.Id
+  $entryInfo.Environment['CWB_EXIT_CASE']=$ExitCase
   $entryInfo.Environment['CODEX_WALLPAPER_PWSH']=$pwsh
   $entryInfo.Environment['CODEX_WALLPAPER_NODE']=(Get-Command node.exe -ErrorAction Stop).Source
   function Invoke-FixtureEntry {
@@ -192,13 +208,19 @@ param([string]$RestoreBinding)
 
   $entryInfo.Environment['CWB_FIXTURE_EXIT_MARKER']=$exitMarker
   Invoke-FixtureEntry
-  $dispatches=@(Get-Content -LiteralPath (Join-Path $root 'bootstrap-ran') -ErrorAction Stop)
-  if(-not $fakeRoot.HasExited -or $dispatches.Count -ne 1 -or $dispatches[0] -cne '[]'){throw "Expected one normal bootstrap after exit. Received $dispatches"}
-  Write-Output "PASS: bootstrap dispatch count $($dispatches.Count), arguments $dispatches"
+  $record=Get-Content -LiteralPath (Join-Path $root 'activation-status.json') -Raw|ConvertFrom-Json
+  $dispatches=@(Get-Content -LiteralPath (Join-Path $root 'bootstrap-ran') -ErrorAction SilentlyContinue)
+  if(-not $fakeRoot.HasExited -or $record.activationMode -ne 'client-exited'){throw "Exit not resolved by entry in $ExitCase"}
+  if($ExitCase -in @('later-input','replacement')){
+    if($dispatches.Count -or $record.activationResult -ne 'exit-preserved'){throw "Unexpected relaunch in $ExitCase"}
+  }elseif($dispatches.Count -ne 1 -or $dispatches[0] -cne '[]' -or $record.activationResult -ne 'bootstrap-once'){throw "Expected one normal bootstrap after exit. Received $dispatches"}
+  Write-Output "PASS: $ExitCase bootstrap dispatch count $($dispatches.Count), arguments $dispatches"
 }finally{
   [IO.File]::WriteAllText($exitMarker,'stop')
   if(-not $fakeRoot.WaitForExit(3000)){$fakeRoot.Kill()}
   $fakeRoot.Dispose()
 }
 
-Write-Output 'PASS: visible-window dispatch bypasses a busy boot; an exiting process leaves the same click available to the bootstrap.'
+if($ExitCase -eq 'immediate'){
+  foreach($scenario in @('delayed','later-input','replacement')){& $PSCommandPath -ExitCase $scenario}
+}

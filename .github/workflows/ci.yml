@@ -68,5 +68,7 @@ jobs:
             & "./test/$test.ps1"
           }
           & ./test/entry-queue.ps1
+          & ./test/entry-window-dispatch.ps1
+          & ./test/install-activation.ps1
           & ./test/install-runtime.ps1 -ScratchDirectory (Join-Path $env:RUNNER_TEMP 'cwb-runtime-path-test')
       - run: npm run check:privacy

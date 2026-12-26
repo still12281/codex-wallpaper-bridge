@@ -1,6 +1,6 @@
 import {readFile,realpath} from 'node:fs/promises';
 import path from 'node:path';
-import {newerVersion} from './bridge-update.mjs';
+import {newerVersion,installedTransaction,pendingInstallMessage} from './bridge-update.mjs';
 import {effectiveMediaSettings,selectedEntry} from './display-tiers.mjs';
 import {wallpaperRenderKey} from './library-model.mjs';
 import {isUncPath,resolveAuthorizedMedia} from './media-file-source.mjs';
@@ -78,10 +78,14 @@ async function update(root,version,now){
   if(raw===null)return ok('没有待处理的更新记录。');
   const {id,version:next,createdAt}=JSON.parse(raw);
   if(typeof id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)||!versionNumber(next)||!Number.isFinite(createdAt))throw Error();
-  if(versionNumber(version)&&!newerVersion(next,version))return info('更新记录对应当前或更早的版本。');
+  if(versionNumber(version)&&newerVersion(version,next))return info('更新记录对应更早的版本。');
   const receipt=await optional(path.join(folder,id,'setup-complete'));
+  if(receipt!==null&&receipt!==id)throw Error();
+  const transaction=receipt===null?await installedTransaction(root,id,next):null;
+  if(transaction==='pending')return warning(pendingInstallMessage);
+  if(next===version)return info('更新记录对应当前版本。');
   const installed=()=>warning('版本 '+next+' 已安装，待下次从壁纸入口启动生效。');
-  if(receipt!==null){if(receipt!==id)throw Error();return installed();}
+  if(receipt!==null||transaction==='installed')return installed();
   const text=await optional(path.join(folder,id,'status.json'));
   const result=text===null?null:JSON.parse(text);
   if(text!==null&&(result?.id!==id||!['installed','installing','downloading','error'].includes(result.phase)))throw Error();

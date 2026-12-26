@@ -17,8 +17,10 @@ try{
   $bootstrap=(Get-Content -LiteralPath (Join-Path $Root 'launch-script.txt') -Raw -ErrorAction Stop).Trim()
   if(-not [IO.Path]::IsPathFullyQualified($bootstrap) -or [IO.Path]::GetFileName($bootstrap) -cne 'Start-CodexWallpaper.ps1' -or -not (Test-Path -LiteralPath $bootstrap -PathType Leaf)){throw 'Integrated bootstrap path is invalid'}
   $codeRoot=Split-Path -Parent (Split-Path -Parent $bootstrap)
+  if((Split-Path -Parent $bootstrap) -ine $PSScriptRoot){throw 'Active launcher changed during update recovery.'}
   if(-not ([IO.File]::ReadAllText($bootstrap).Contains('[switch]$AfterUpdate'))){throw 'Bootstrap has no safe automatic update mode'}
-  $runtime=Get-Content -LiteralPath (Join-Path $Root 'launcher-runtime.json') -Raw -ErrorAction Stop | ConvertFrom-Json
+  . (Join-Path $PSScriptRoot 'Runtime.ps1')
+  $runtime=Get-Content -LiteralPath (Join-Path (Get-WallpaperLauncherDirectory $Root (Split-Path -Parent $bootstrap)) 'launcher-runtime.json') -Raw -ErrorAction Stop | ConvertFrom-Json
   foreach($item in @(@($runtime.powerShell,'pwsh.exe'),@($runtime.node,'node.exe'))){if(-not [IO.Path]::IsPathFullyQualified($item[0]) -or [IO.Path]::GetFileName($item[0]) -ine $item[1] -or -not (Test-Path -LiteralPath $item[0] -PathType Leaf)){throw 'Recorded runtime is unavailable'}}
   . (Join-Path (Split-Path -Parent $bootstrap) 'LaunchPolicy.ps1')
   . (Join-Path $codeRoot 'vendor/codex-dynamic-skin/scripts/common-windows.ps1')

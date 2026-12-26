@@ -1,6 +1,6 @@
 {
-  "schemaVersion": 1,
-  "hashFormat": "sha256 of UTF-8 text normalized to LF, no BOM; reviewed PNG entries use raw-bytes",
+  "schemaVersion": 2,
+  "hashFormat": "sha256 of installed bytes: UTF-8 LF, PS1/CS/ISS with BOM and CRLF, CMD CRLF, reviewed PNG raw",
   "files": [
     {
       "path": ".gitattributes",
@@ -14,8 +14,8 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "utf8Bytes": 3420,
-      "sha256": "85f5f6e958992095e9efdf7cf772504e596e66b72b2a0fed26625a3bbc02c5e5"
+      "utf8Bytes": 3507,
+      "sha256": "c1c3f746f36ddd86eb9d3e3adb31e500f5e3ba73d6d2e517f090434869852b7a"
     },
     {
       "path": ".gitignore",
@@ -34,8 +34,8 @@
     },
     {
       "path": "Install.cmd",
-      "utf8Bytes": 3366,
-      "sha256": "dc7552230de7d3868c54b747cbfae7a8c2ecc7de5458edaf0bb7e5b213180467"
+      "utf8Bytes": 3430,
+      "sha256": "7ee5a680e0d2425b31c63f79ac23dc94a2656ea15fef8ade5c0ae246bfaf4a67"
     },
     {
       "path": "LICENSE",
@@ -64,8 +64,8 @@
     },
     {
       "path": "Repair.cmd",
-      "utf8Bytes": 1150,
-      "sha256": "e25518e739d66d9a0e61d08e8caef147a972d5acdf760e618cc05c0bed9ff778"
+      "utf8Bytes": 1179,
+      "sha256": "f217d73c714a8ac41144d243642050ce2074580e39ec68d8c26b387d320fb171"
     },
     {
       "path": "SECURITY.md",
@@ -84,8 +84,8 @@
     },
     {
       "path": "docs/ARCHITECTURE.md",
-      "utf8Bytes": 8533,
-      "sha256": "90d0eba0bdbec8e464206c1780c39929a2095a6121c29bedf53791ba9230f537"
+      "utf8Bytes": 10009,
+      "sha256": "8f30fb3ceada2c64d328504b57e861ade447ed406abd0c3a2961823c4240eb78"
     },
     {
       "path": "docs/BROWSER-WEB-20261027.zh-CN.md",
@@ -124,8 +124,8 @@
     },
     {
       "path": "docs/INSTALL.zh-CN.md",
-      "utf8Bytes": 17854,
-      "sha256": "0c4edb7dd52b9cbbb4af707deca4d86a8e94e3ec03a991ca990c73bf450fe8e8"
+      "utf8Bytes": 18475,
+      "sha256": "ffb7e523c741af3bf95c8fad54139cafe0dca537c96901511ce8124dd420d422"
     },
     {
       "path": "docs/LARGE-MEDIA-20261027.zh-CN.md",
@@ -204,8 +204,8 @@
     },
     {
       "path": "docs/SINGLE-ENTRY.md",
-      "utf8Bytes": 7182,
-      "sha256": "a44b4daa32fdec748c24be03a571cd813395e685a9f79c2cbb34cc3397291568"
+      "utf8Bytes": 7498,
+      "sha256": "9395c70004ea5f04d952f86e9066aa17778d01812b038673faea9ce1c5570b64"
     },
     {
       "path": "docs/STARTUP-EFFECTS.md",
@@ -373,8 +373,8 @@
     },
     {
       "path": "src/bridge-update.mjs",
-      "utf8Bytes": 20739,
-      "sha256": "7d17a5aeeadc12dcb837605283ce843e36f170163167f300a43af00b9c2d3394"
+      "utf8Bytes": 23721,
+      "sha256": "001844a9a8cd6741cd7d69d4597ae4cc91c745164b5192e735bf3039c53b5b8f"
     },
     {
       "path": "src/browser-web-source.mjs",
@@ -433,8 +433,8 @@
     },
     {
       "path": "src/health-check.mjs",
-      "utf8Bytes": 18768,
-      "sha256": "861d2560f766a80844b9ed0acd1c09724f81362b085d32555a33b5a0699eb569"
+      "utf8Bytes": 19065,
+      "sha256": "2182e4181be96963cd3ffcc151ea4075b431dec0886dd883669056ddeb456768"
     },
     {
       "path": "src/import-jobs.mjs",
@@ -603,8 +603,8 @@
     },
     {
       "path": "src/video-cdp-host.mjs",
-      "utf8Bytes": 76545,
-      "sha256": "c422395288c1a90781fc9402ece4649603c8fd98738b9ee7aa25c15a0ec43a09"
+      "utf8Bytes": 76783,
+      "sha256": "51e0a5480d51274e052b53bf3ac4824dcb4f2a10f9eb8465f66acf19c3cc6a4e"
     },
     {
       "path": "src/wallpaper-actions.mjs",
@@ -708,13 +708,13 @@
     },
     {
       "path": "test/bridge-update-runner.ps1",
-      "utf8Bytes": 3359,
-      "sha256": "e6d4f9b9bc205f3c45fb2691ae71d26c88aca55a68289ab922b4ef8c9bec8e80"
+      "utf8Bytes": 3399,
+      "sha256": "ce920eeab2b2ccaf7b4101ef066c321d998a0fd09883b705a9d7249fa0c8e5f4"
     },
     {
       "path": "test/bridge-update.test.mjs",
-      "utf8Bytes": 15364,
-      "sha256": "8dc1860fc570999be4109f251719c486e31e8cabbdab8f4c88f21a7a89d6719d"
+      "utf8Bytes": 17790,
+      "sha256": "94c537098ea889a2db69cac15ef530de264b37b11f941ab65ac0a178e99b3176"
     },
     {
       "path": "test/browser-web-integration.mjs",
@@ -733,23 +733,23 @@
     },
     {
       "path": "test/cdp-endpoint.ps1",
-      "utf8Bytes": 9691,
-      "sha256": "074a77e34a6b6efce649601687b0e5641e1f002bc7adca6394c8c17e5544ba21"
+      "utf8Bytes": 9792,
+      "sha256": "e6b1bf35ddcf0dfa35e5078526e55bf3231d002580c65a9977ae26458c0a5526"
     },
     {
       "path": "test/clean-process.ps1",
-      "utf8Bytes": 3851,
-      "sha256": "8c6a25152d2fd4fb917d9851eb1d3975c71b39ac42acc7819e3c596945ee049a"
+      "utf8Bytes": 3897,
+      "sha256": "9dd298fe3587357b84f8d3cd49cf29d5a2dee181696906250144edb1d27562b4"
     },
     {
       "path": "test/client-window-binding.ps1",
-      "utf8Bytes": 3451,
-      "sha256": "260eff7af8ea9d79e6c91dec61224c122458d7e68fef15ea4ccdddf01bd2ca64"
+      "utf8Bytes": 3488,
+      "sha256": "933b18a4eb244961d651372b1201a386b5a24adf3ddb91237c0bb1aef50e3694"
     },
     {
       "path": "test/client-window.ps1",
-      "utf8Bytes": 1093,
-      "sha256": "31fae8e8f07de38ecf6734ad3872e05289b23539e526d78ecde53c5ac8ce5c04"
+      "utf8Bytes": 1110,
+      "sha256": "544092edf02a46f639feff4d7cf66f6753657141ebf961254ceaf3c8e34d4a43"
     },
     {
       "path": "test/code-reading-integration.mjs",
@@ -798,18 +798,18 @@
     },
     {
       "path": "test/entry-queue.ps1",
-      "utf8Bytes": 3576,
-      "sha256": "c6c5599de64a27dd9731c2ba0e9958b5d5266c570836f2ad81bb1cd1480a1c14"
+      "utf8Bytes": 3892,
+      "sha256": "1b965bda530e5683ae276719c27d0c0a944f68e8724ab8f9600a5fcfaa6293d9"
     },
     {
       "path": "test/entry-window-dispatch.ps1",
-      "utf8Bytes": 13807,
-      "sha256": "0b1c3d07f1111738b417a1a824c7c03ea9051e3752ffa43e8aa10ca509e9c0df"
+      "utf8Bytes": 15372,
+      "sha256": "e24eb9ab5644cf4ce0bde7991827ca7d22e2cc9f2770d4cea263f07d0028e767"
     },
     {
       "path": "test/fixtures/activate-codex.ps1",
-      "utf8Bytes": 1304,
-      "sha256": "64cf0951ec28ae1d7d527b7ed92b8475e4c17624b9328b3e79cfae6bad70bdeb"
+      "utf8Bytes": 1330,
+      "sha256": "97af7fdf7137d9fcc9224c2ffb8897e05011b9f366e53c793e7e5b387b758450"
     },
     {
       "path": "test/fixtures/launcher-cdp.mjs",
@@ -823,8 +823,8 @@
     },
     {
       "path": "test/fixtures/socket-inheritance.cs",
-      "utf8Bytes": 3520,
-      "sha256": "0b6d2d506c8d4de900013d722c85b25e4c2d4cc9d1a7d0578e810b210b68403b"
+      "utf8Bytes": 3571,
+      "sha256": "21a60699f787a9fc1201f95db82faac445babb70ad218b71b04c6855a83f9508"
     },
     {
       "path": "test/fixtures/startup-scene.mjs",
@@ -838,13 +838,13 @@
     },
     {
       "path": "test/health-check.test.mjs",
-      "utf8Bytes": 12864,
-      "sha256": "1f1961a6c92b7125644224baf5f5240c42802e7112f7707eb83976f00cd28da4"
+      "utf8Bytes": 13680,
+      "sha256": "c6844d0c43e048edb555a7640d47f3a1ce39ecaca0742b4c383be93db5b7eef5"
     },
     {
       "path": "test/host-handoff.ps1",
-      "utf8Bytes": 8468,
-      "sha256": "398c1398d1dce89b64b75ec5e4b72c54ec4dbaff68033e2a61f8e5ecd02395e4"
+      "utf8Bytes": 8567,
+      "sha256": "8ea6ed84a54a44949a3d683b7e3368c52c3d7378ec1957585ec28d6e7f2e0d6c"
     },
     {
       "path": "test/import-cancellation.test.mjs",
@@ -867,29 +867,34 @@
       "sha256": "709f27678675828ef9bb765b853e84a8421abd34bd54c17e154cd7ab7fdca033"
     },
     {
+      "path": "test/install-activation.ps1",
+      "utf8Bytes": 6941,
+      "sha256": "e2c6217039f5a3d712d5fbcd2dcb6d910352a1d75fd392d3c6b4806db123a5c0"
+    },
+    {
       "path": "test/install-dependencies.ps1",
-      "utf8Bytes": 6625,
-      "sha256": "c738bbf215ecdc656483fa63e4f196890ce85445e594c56c131e8efabd8c78ff"
+      "utf8Bytes": 6714,
+      "sha256": "6f6edfadbea21fe2da9fc0fbe9e8379175060527b29dc03973065472ce99beb2"
     },
     {
       "path": "test/install-options.ps1",
-      "utf8Bytes": 4689,
-      "sha256": "3637dcfd0902f6bdfb0ac1c7767303b9102ca5b240ecd66f56643394d7af87ef"
+      "utf8Bytes": 4733,
+      "sha256": "d5f03c30956d6913d2f509af813ef8cbf90ffbb44bf2705457b885a65bb4cd71"
     },
     {
       "path": "test/install-runtime.ps1",
-      "utf8Bytes": 1313,
-      "sha256": "dc59fc84c15bea91fbc32ba540b45fb18d7a53a59deca355f8cd05c125598b48"
+      "utf8Bytes": 1334,
+      "sha256": "f4616a3f851a9d81f428664f19493c6cfbf34f43871a58caf437222ecd340407"
     },
     {
       "path": "test/install-source.test.mjs",
-      "utf8Bytes": 2751,
-      "sha256": "1614b8582d6f38831c0fa95afd7fceb7f669923d41c7931b93c9fc05f071c6f8"
+      "utf8Bytes": 5059,
+      "sha256": "805f706c32699c597fb8dc7887d1df5903e8ef9eda40181abad5a6aa4b7fb6af"
     },
     {
       "path": "test/install-upgrade.ps1",
-      "utf8Bytes": 2871,
-      "sha256": "6e2bf702b8734c8bf8cae81e32d2e083b6cce769da3a451e86e10a786d3b9965"
+      "utf8Bytes": 2897,
+      "sha256": "b71e447c201449ba1408f575c8ce847750967612a5fc6d367c1ce896384f9be0"
     },
     {
       "path": "test/integration.mjs",
@@ -898,13 +903,13 @@
     },
     {
       "path": "test/launch-policy.ps1",
-      "utf8Bytes": 11285,
-      "sha256": "a4c6bc9ce36cef238659aa72b5471f8c7b16c1dfadaba0033a93ea12844ca5e4"
+      "utf8Bytes": 11421,
+      "sha256": "418d86504779c3bc05ddc5befce7a624ce4fa42feb081119186aca7402976352"
     },
     {
       "path": "test/launcher-runtime.ps1",
-      "utf8Bytes": 2632,
-      "sha256": "17782c6766420f612a6533229b4248a2f9c15ba8bc55dfabce3d0cf3ebd957d8"
+      "utf8Bytes": 2674,
+      "sha256": "9d651bd197652cef63a5e33f3142d2b6a0cd61dffcd86fee1e63a538945ae4e5"
     },
     {
       "path": "test/library-collections.test.mjs",
@@ -923,8 +928,8 @@
     },
     {
       "path": "test/login-startup.ps1",
-      "utf8Bytes": 10275,
-      "sha256": "7ffe6eb1c7f0941ed78fd36913ff30a4245f66d0027745f654edb5f0c230adc8"
+      "utf8Bytes": 10385,
+      "sha256": "889930e3bc4991313c17452d0843e8b5a3e26add4d3868f49caef31fdd57dcf3"
     },
     {
       "path": "test/maintenance.test.mjs",
@@ -978,8 +983,8 @@
     },
     {
       "path": "test/process-snapshot.ps1",
-      "utf8Bytes": 5060,
-      "sha256": "cf62ed794ac556ac93818573b33f57a6f50f433af55184a46341319927377818"
+      "utf8Bytes": 5124,
+      "sha256": "421065a6f51721ef3eee5830b55a0cbfd3f4c6de2e496b0d22dc94350c55c836"
     },
     {
       "path": "test/reading-mode-integration.mjs",
@@ -1008,8 +1013,8 @@
     },
     {
       "path": "test/remote-bootstrap.ps1",
-      "utf8Bytes": 3434,
-      "sha256": "3a133eb09cfe5b7004689d34a4318f3347471c57352562c4aa7b11b8563abe39"
+      "utf8Bytes": 3471,
+      "sha256": "98e842312ab0795b70f93ffa3b50479f25e7fd142eb6d06bc81c9d4f94f372cd"
     },
     {
       "path": "test/remote-bootstrap.test.mjs",
@@ -1023,8 +1028,8 @@
     },
     {
       "path": "test/root-revalidation.ps1",
-      "utf8Bytes": 6157,
-      "sha256": "8d189f73591f60314a88f8324d6b77b0521a85ffa66ad17a4066214b711f31b3"
+      "utf8Bytes": 6216,
+      "sha256": "5d5c64ef01e4b236c9246c192a349af6f53fb2d3b349614dca032339d495fd93"
     },
     {
       "path": "test/rotation-host-integration.mjs",
@@ -1033,8 +1038,8 @@
     },
     {
       "path": "test/run-regression.mjs",
-      "utf8Bytes": 4305,
-      "sha256": "8d26b08abd4d5a446c50509dd9ebbf5c63d8206dcf6bebc3a9c0f63ae2f0bafd"
+      "utf8Bytes": 4326,
+      "sha256": "431b07c7ce442e0679fdc6ffbe85b6672149a866a23e494ecf664bb00df17b7c"
     },
     {
       "path": "test/runtime-status-integration.mjs",
@@ -1068,8 +1073,8 @@
     },
     {
       "path": "test/startup-health.ps1",
-      "utf8Bytes": 6157,
-      "sha256": "87ee560b980f2cd5129b879971713dae5f82fcfa20d65e44587e6e35ce7f7198"
+      "utf8Bytes": 6219,
+      "sha256": "b98d586e01479f47284b0a2d1165b055b7ead83193b7012ecb7f615f56902b4e"
     },
     {
       "path": "test/startup-priority-integration.mjs",
@@ -1078,18 +1083,18 @@
     },
     {
       "path": "test/startup-shutdown.ps1",
-      "utf8Bytes": 9862,
-      "sha256": "c118265e838561f165529dd006cd2af3b41656552914a5a6f512d8ce3daf7309"
+      "utf8Bytes": 9961,
+      "sha256": "0000bc17ae3e316662d9cfd204b7c79b418ce57d784619234bd0b6c86a8e039f"
     },
     {
       "path": "test/startup-support.ps1",
-      "utf8Bytes": 4037,
-      "sha256": "7d05d4485f5aebe171b4a063f13a56340e088e4eda100fc3cc00df9e46f06e2a"
+      "utf8Bytes": 4080,
+      "sha256": "0cdde74c87e8d647a9076eda450a25d088611de962389f110cd82345dc59350b"
     },
     {
       "path": "test/startup-transition-integration.mjs",
-      "utf8Bytes": 9354,
-      "sha256": "5b1bee0ca959482562d0dac43e39af7fc940fb5b8e6fd4eb26f58499a22f374a"
+      "utf8Bytes": 9585,
+      "sha256": "fb4ca10c62b492ec73041dcc738c3742dfa8c1ebf9cada7792ba122bd25ee153"
     },
     {
       "path": "test/storage-inventory.test.mjs",
@@ -1128,8 +1133,8 @@
     },
     {
       "path": "test/tcp-listeners.ps1",
-      "utf8Bytes": 1172,
-      "sha256": "4c8f6b7e88055c836b5aa90cffd7107a793123e5dc27a46aeef0e071ed97e2bb"
+      "utf8Bytes": 1191,
+      "sha256": "42e319233c1acfbd6dd3ada48e140668b2a14e1955db44d8cf8a88bd9232174a"
     },
     {
       "path": "test/theme-contrast-integration.mjs",
@@ -1138,18 +1143,18 @@
     },
     {
       "path": "test/uninstall-shortcuts.ps1",
-      "utf8Bytes": 2784,
-      "sha256": "eebf85c07688e6276b51a536ed4171c5b328a756512f3806718fe361f9ab50cb"
+      "utf8Bytes": 3044,
+      "sha256": "3fcae9abec2fe0fdc61bf12c5af2d0235259f2f9661531eb3d69db7562109129"
     },
     {
       "path": "test/update-reconnect.ps1",
-      "utf8Bytes": 7340,
-      "sha256": "35ab5b1fb178c0db6fc15c64e9f25a3614433e3b95fba44ca996018ddcf194ed"
+      "utf8Bytes": 7401,
+      "sha256": "7e36e5ae68ec86b0560badf86b1bdffd97f306a5eeebc659b233ed23b0858af2"
     },
     {
       "path": "test/update-runner.ps1",
-      "utf8Bytes": 8153,
-      "sha256": "c3a78a8c04df558a59b0ec8f96ad4d980cbe4977abb0eadf4d994fa14705aad9"
+      "utf8Bytes": 8261,
+      "sha256": "3f1ee086e561d290a536c1d0a0a003ea74f85bfbac52f805d7cd386272338219"
     },
     {
       "path": "test/wallpaper-preferences.test.mjs",
@@ -1203,13 +1208,13 @@
     },
     {
       "path": "tools/build-installer.ps1",
-      "utf8Bytes": 2294,
-      "sha256": "277d3fcfe87a3eb172fabfa25bb416405c1b340239eb13af98167498a00fa5b7"
+      "utf8Bytes": 2577,
+      "sha256": "357b0dbf15d0e4927627e0fdb0d568b2cd99a041025c48ee041f616180b11f79"
     },
     {
       "path": "tools/check-release.mjs",
-      "utf8Bytes": 2999,
-      "sha256": "4c190ae958e3c21db3589f853759c7c3e260a36d5f436f811568fb063e0dfe03"
+      "utf8Bytes": 3143,
+      "sha256": "caf84ee3048a9e5e62d59ede2df980a0db952051b668d9185f1c518ed6e9fba3"
     },
     {
       "path": "tools/create-bootstrap.mjs",
@@ -1218,18 +1223,18 @@
     },
     {
       "path": "tools/create-manifest.mjs",
-      "utf8Bytes": 562,
-      "sha256": "ffc7951bb58fe69e2fcc96e0f28a513820c55cdc82b687d904fb7d306a478df9"
+      "utf8Bytes": 574,
+      "sha256": "9403a2c60d327360c21209c7f31d71136f75e61430a3ec9e046a1d1e9cf61a54"
     },
     {
       "path": "tools/install-bootstrap.ps1",
-      "utf8Bytes": 3230,
-      "sha256": "f78d297520ac7a62dfd109a44e2f41cdceca970c72d64ac9361bf28c3864ed91"
+      "utf8Bytes": 3284,
+      "sha256": "eb788c99d41da145ffb78f32d520eb4805f941d3a15b17037a926ada9153f226"
     },
     {
       "path": "tools/install-source.mjs",
-      "utf8Bytes": 3535,
-      "sha256": "5bca86348769bb9bc7f6bbe1d2955c0874b4eb3415955a76dfcf5efb16d4104f"
+      "utf8Bytes": 6169,
+      "sha256": "212f70fdb84e7318ba9d863495753b1f4da97ed4791daec681cd226780565f6e"
     },
     {
       "path": "tools/library-maintenance.mjs",
@@ -1258,8 +1263,8 @@
     },
     {
       "path": "tools/release-files.mjs",
-      "utf8Bytes": 1535,
-      "sha256": "5d05943a7841a58ccad698a1b7dfc4ce719940e38f497164ad725d153d1c4df4"
+      "utf8Bytes": 2152,
+      "sha256": "0cea492768cb15b2a39e60a391cf0283040670d59a4e72d44d3c81dfff0706f0"
     },
     {
       "path": "tools/release-images.mjs",
@@ -1273,13 +1278,13 @@
     },
     {
       "path": "vendor/codex-dynamic-skin/scripts/common-windows.ps1",
-      "utf8Bytes": 63281,
-      "sha256": "0a4085d309788501466cf580ba268cda2e211e7a1386e3ca9e55b50a6585e68b"
+      "utf8Bytes": 64840,
+      "sha256": "a6ea8e59633943ec49f2d41061882e84a7b2255c4b442944d55fb0dd36914fc9"
     },
     {
       "path": "vendor/codex-dynamic-skin/scripts/config-utf8.ps1",
-      "utf8Bytes": 64111,
-      "sha256": "63ac66b2753e08689ace58384391bcc523970d56b7938a79dc0b028fff962e82"
+      "utf8Bytes": 65619,
+      "sha256": "6c7d8a5dc3579c1d0f5f0aee070ca5821b965d05855718c699191f8334596f28"
     },
     {
       "path": "vendor/dsh-wallpaper/LICENSE",
@@ -1358,183 +1363,193 @@
     },
     {
       "path": "windows/Activate-ClientWindow.ps1",
-      "utf8Bytes": 3468,
-      "sha256": "4f20532475035f8f3ead8b9330ad1b74c77e6e2212a030805ae00b8d10119bca"
+      "utf8Bytes": 3505,
+      "sha256": "4581a91b11b9612ad9910ac8a632be55aed585c8e7bd7d13eeadef64bef78834"
     },
     {
       "path": "windows/AfterUpdateReconnect.ps1",
-      "utf8Bytes": 8090,
-      "sha256": "7ee337b57954a192591b00b0385037cf3be3368d27c2aa3eb127f05014157dc4"
+      "utf8Bytes": 8395,
+      "sha256": "569879b627d17f6d5cb24d55e3e72ef96e7db7935e0ecfd5f811a92e66efc8eb"
     },
     {
       "path": "windows/Align-Taskbar.cs",
-      "utf8Bytes": 2231,
-      "sha256": "9084b1e2cc9a303482dcd553117d3657aaedd17eb8e57ea5425838bb7c7ec456"
+      "utf8Bytes": 2446,
+      "sha256": "fae7f9ab5f027a9b36b777fad210713392ace4c3433bd72516d9a5c77efe763d"
     },
     {
       "path": "windows/Build-Launcher.ps1",
-      "utf8Bytes": 3242,
-      "sha256": "f6453f31b999952a42ecde223f6e21c5fd24c9ed8638bf4795da06ea87fa97b0"
+      "utf8Bytes": 3302,
+      "sha256": "b5fc4761e3281d18c25031ebd009b41b787aa3acdf05dab8dca5e429f066d7c7"
     },
     {
       "path": "windows/CleanProcess.cs",
-      "utf8Bytes": 9505,
-      "sha256": "d2d6a7f1668940de9a45a89d300c46affb0f1c43208f8176adc5cdd8aa806703"
+      "utf8Bytes": 9628,
+      "sha256": "1948568704e7336bf2a32bbec4c6f2a8a16c9c8fe7a218ec1be8bb91a3d134cc"
     },
     {
       "path": "windows/CleanProcess.ps1",
-      "utf8Bytes": 1052,
-      "sha256": "f034d0e343df80b1cc3e7af26a2b496046502e40a72dca80cad06031dd86c2a1"
+      "utf8Bytes": 1071,
+      "sha256": "c20b57163cc4a06f41f50a47e0febb46eae4a2ab7b4a6e3837db89974cb73bd2"
     },
     {
       "path": "windows/ClientWindow.cs",
-      "utf8Bytes": 6318,
-      "sha256": "fb490b04228fd7b93ec3f867c1508fb12d3d54450a784f2d299cdea544023726"
+      "utf8Bytes": 6389,
+      "sha256": "b8b0a12db5a4e5d486796003acd3e9db5068b03cc24cd9358cb597b09d59b612"
     },
     {
       "path": "windows/CodexEntry.cs",
-      "utf8Bytes": 26837,
-      "sha256": "b39ee3664c022a98768f4090410495c3e1a04e58fa1b4785ad7d53a78604605e"
+      "utf8Bytes": 29904,
+      "sha256": "c94b8628a72ec28f423cd55bae9081047beb9c44f8d410da6fe1415dcd7b9148"
+    },
+    {
+      "path": "windows/EntryRouter.cs",
+      "utf8Bytes": 2082,
+      "sha256": "024b52e283f3713915ff24cf53d1564f6de845ce512b5aa6ff45c8ecdc8cf47c"
     },
     {
       "path": "windows/FastTcp.ps1",
-      "utf8Bytes": 181,
-      "sha256": "ad965d325c1d63f585a5eaa52dc7fd17b83bd11f116c2fb58fcb790b79ed0e11"
+      "utf8Bytes": 189,
+      "sha256": "ba1d968446c4a2eecd8ce66ad9d01bebeafd4d7e6130b23cf8452633bf9c6ffa"
     },
     {
       "path": "windows/Install-BridgeUpdate.ps1",
-      "utf8Bytes": 1730,
-      "sha256": "9766541d590052780d15415e4d359b2d3a71f705b5bae90d3a0da8f392ff9c39"
+      "utf8Bytes": 1757,
+      "sha256": "4bee4f97044cbb574c5d85e67961514c186f06de09aa83a80ba1d4b4d6c41828"
     },
     {
       "path": "windows/Install-UpdateReconnect.ps1",
-      "utf8Bytes": 3924,
-      "sha256": "52b3314b36be219b65494845a456e514bb258f88a92ef6b53bd0b4f9d432a57b"
+      "utf8Bytes": 3966,
+      "sha256": "dbce5388fe48c0ff39fe8fa1c41feb0d14054a546d391634643b0365cfe0103b"
     },
     {
       "path": "windows/Install-Wallpaper.ps1",
-      "utf8Bytes": 12724,
-      "sha256": "6bfe6e49e627f8c166b1b66cfcbf004280de2c0926ab2ad0ad86a0aa7a419b78"
+      "utf8Bytes": 9479,
+      "sha256": "41c759ce9cdd5b5a8d7c1c71b5bd246fbdc2da668028882cd55e9569d52fdc52"
+    },
+    {
+      "path": "windows/InstallActivation.ps1",
+      "utf8Bytes": 17168,
+      "sha256": "c2e9d5a51b64216f2f73a398fda5cf48b228ae047a5ccb6d182df32c1d9100ca"
     },
     {
       "path": "windows/InstallSupport.ps1",
-      "utf8Bytes": 7973,
-      "sha256": "66f7ee899ed77fdfb4814ea8cd944cb6b97db5fed4eb7a192de5084f5e4138b6"
+      "utf8Bytes": 8559,
+      "sha256": "6ccc92d2534cd7ef35f8881af23959b290c72462fc94fb2a673d5d314a556156"
     },
     {
       "path": "windows/LaunchPolicy.ps1",
-      "utf8Bytes": 30938,
-      "sha256": "8f56a8d002d6b167127aac00fddf6d5ff5a7a217eabc8fa7864b27426cf29182"
+      "utf8Bytes": 31425,
+      "sha256": "7bbb5f6529629cc05c57e175c392b04beac04eaab9aceeb09216ae24953c3999"
     },
     {
       "path": "windows/LoginStartup.ps1",
-      "utf8Bytes": 8224,
-      "sha256": "10c2afc29e3815e3689ad1011174202039ba77883e1b675710070ec850c04296"
+      "utf8Bytes": 8337,
+      "sha256": "590b32c4642cd7d802066dfd6a5bf35112cc2505e4908374f7be03ffdbf14175"
     },
     {
       "path": "windows/Native-Icon-Pins.ps1",
-      "utf8Bytes": 2046,
-      "sha256": "7ac5583ba1b1dfcde4bb841bc01c1be692d1326d0eae982086d65c4ce58a2344"
+      "utf8Bytes": 2074,
+      "sha256": "9c1fbefe3d8008cd4fd6234801fa6b3fd191069e7e007b0fe3d08b52bcb611b0"
     },
     {
       "path": "windows/Official-Icon.ps1",
-      "utf8Bytes": 2730,
-      "sha256": "2ca9d556f8d02a7b8777501b4c7592ca4feeae72ae8860f78e0045df27e3876e"
+      "utf8Bytes": 2769,
+      "sha256": "1f5d233d0d4bd1c19933aa01a93f9a17d2a198e1d324dff2a0f340363d0b5085"
     },
     {
       "path": "windows/Pick-MediaFile.ps1",
-      "utf8Bytes": 655,
-      "sha256": "ea0b2bba1d252cec1600040ebc0a4c5d65c0ff2e9fa7927452c1320704dec544"
+      "utf8Bytes": 670,
+      "sha256": "7d2cd0beaf94b770ed2b41b80cf3fdccbb8cb955181981309c8f726dd741088e"
     },
     {
       "path": "windows/Pick-WallpaperFolder.ps1",
-      "utf8Bytes": 715,
-      "sha256": "b26e380ec26f12ec85bc71ceb1dd23e3b8eb8bea71ecc0683766341021778aa4"
+      "utf8Bytes": 728,
+      "sha256": "c095f5944ae9505eb5bbf5f84f59827781ac24f4daf5d7b0c9f6365cce9b7fef"
     },
     {
       "path": "windows/Prepare-Realtime.ps1",
-      "utf8Bytes": 5020,
-      "sha256": "a97422168a61b8017a3a6067332640f6f6a36169320001123fb9748d908dc92a"
+      "utf8Bytes": 5122,
+      "sha256": "05415a70a85897a0218863df3cde5c95e53d3dbd68feefbf613235e28ec4f4bb"
     },
     {
       "path": "windows/Prepare-TaskbarEntry.ps1",
-      "utf8Bytes": 2323,
-      "sha256": "2b0bd7c1c51dd59a81b15a1067133e18f8bcd94bb03deac103fc8c83f2a0f6ec"
+      "utf8Bytes": 2360,
+      "sha256": "34d8063fa3b51639dcdcc4d343e341e086a8bc96ec0856a5d464eb150d358be8"
     },
     {
       "path": "windows/Restore-Shortcuts.ps1",
-      "utf8Bytes": 2046,
-      "sha256": "57d71705880f64e0e76103738120b57c3d2954c08f691acebc9dd2a6fccbdad2"
+      "utf8Bytes": 2513,
+      "sha256": "1e68bd8288d7c549cde1a631217512fa7ed2eca6d807bb888a21132e4db1d48c"
     },
     {
       "path": "windows/Runtime.ps1",
-      "utf8Bytes": 1526,
-      "sha256": "9be7b808294f5b6026416239a48bc0d56f2065c28a6bddfe8eaa7caeffc949e1"
+      "utf8Bytes": 2968,
+      "sha256": "1a0c56f71313dd7fb233c7758aed335be6856b1bdaf44dddc5ea4e3fb42f91cd"
     },
     {
       "path": "windows/Set-LoginStartup.ps1",
-      "utf8Bytes": 1960,
-      "sha256": "695e867672cfa7ed58997b693bc967e811d87aff186694f1e796daeba5dc69d8"
+      "utf8Bytes": 1985,
+      "sha256": "6568b80f8fd890a903002a98875503bf0b44a399967f40f1e70299371bba5cf3"
     },
     {
       "path": "windows/Setup-Bridge.ps1",
-      "utf8Bytes": 2633,
-      "sha256": "fa77d9ff6744d7b88c8a1c5c5a53735c49e1b3d649190beba5805f1664e619a0"
+      "utf8Bytes": 2776,
+      "sha256": "13bdea6b9079606a6c44c60f7bb0b2a26f76c81698b60383db5fa967a54b01c6"
     },
     {
       "path": "windows/ShortcutIdentity.cs",
-      "utf8Bytes": 2576,
-      "sha256": "9cda88d243841a920cf301870a9cc1da05c4665529a8854abe4129a42173fedc"
+      "utf8Bytes": 2621,
+      "sha256": "58b8aa845adaea3e28fedaa0de41e6c253992b047ff3a623857916f8dbddf099"
     },
     {
       "path": "windows/Start-CodexWallpaper.ps1",
-      "utf8Bytes": 28265,
-      "sha256": "8221ecf028e4030e931a86dcebba0d1497d038acfcc4fc517cb8bcd929ade273"
+      "utf8Bytes": 28669,
+      "sha256": "e4df76f01c62499ec94e5cd7b71db885959308dbb70dd1b0858dcb9eac920f72"
     },
     {
       "path": "windows/Start-ExternalApp.ps1",
-      "utf8Bytes": 508,
-      "sha256": "3f787e1332c335013bd4e34b316fd9a24617e2b986260fe1f75a21ccaa45ec62"
+      "utf8Bytes": 518,
+      "sha256": "f77f6b2fd412e09b9063740cad7f04e901fdd292583be19dfca020f38c8c8833"
     },
     {
       "path": "windows/StartupHealth.ps1",
-      "utf8Bytes": 8536,
-      "sha256": "d689ef2c597349983aebc4eec5e27751cebad18dc2fca323b41602f572ae8250"
+      "utf8Bytes": 9191,
+      "sha256": "c8336973525d81ac530f82930e9de0f46009aa1921f251fee988f23dff56c079"
     },
     {
       "path": "windows/StartupSupport.ps1",
-      "utf8Bytes": 3001,
-      "sha256": "829fdb9ff2d8b99e5815171195b0307fabb61929b203f7e519942a14d36c16bb"
+      "utf8Bytes": 3202,
+      "sha256": "5f7455f44340b8b238721a1352d0438fc776969d17f3581953bd6be12f57e247"
     },
     {
       "path": "windows/TaskbarIdentity.cs",
-      "utf8Bytes": 6286,
-      "sha256": "475fde6f40d50367db0af358d7be866b62e763d51556d682a595f7375a344539"
+      "utf8Bytes": 6337,
+      "sha256": "e4c361b81a1c4d0cfe975b935587a02e08f34ed267c48155a37c6eec8147964b"
     },
     {
       "path": "windows/TcpListeners.cs",
-      "utf8Bytes": 2587,
-      "sha256": "01cfc34653d74be2b197ce5115592aaa565abb64e6730d0b2e68806ef62b524a"
+      "utf8Bytes": 2644,
+      "sha256": "2bc853c267d6709e7958a9fc3b66d4883a0e7e479d38caa51064cf8b4f21afd6"
     },
     {
       "path": "windows/Uninstall-Wallpaper.ps1",
-      "utf8Bytes": 3240,
-      "sha256": "f199459c18f8f77f3f929b15d806fb6da1b45b88ae9f5d28757bd84a9c4d53b3"
+      "utf8Bytes": 3275,
+      "sha256": "650a1c1cf89ba517d84407e530f77a1a3a285eb40a1d61212ecefec4f868011b"
     },
     {
       "path": "windows/UninstallSupport.ps1",
-      "utf8Bytes": 2769,
-      "sha256": "5e4ad4a6c23857b3117a0734dded3f9a457b60cbf24166aa14f01a40864c4894"
+      "utf8Bytes": 2811,
+      "sha256": "fe2f35bdd109ce51d5fcc56407c0f384458b6100887cd0be260f00ba18ff6310"
     },
     {
       "path": "windows/UpdateReconnectPolicy.ps1",
-      "utf8Bytes": 6017,
-      "sha256": "1410c96678a4b38dab4f7c9f45b6e668a41f76782121929d15d110f3f33cbee6"
+      "utf8Bytes": 6104,
+      "sha256": "cf8e80be7cb31135fa07cf6d3195c1c4a8303f590872a4aa1125c8d5091dcf6f"
     },
     {
       "path": "windows/installer/CodexWallpaperBridge.iss",
-      "utf8Bytes": 17069,
-      "sha256": "175b3f1a67ff5cad13de103cd60e0d402512b9296426a957576df898f491b80b"
+      "utf8Bytes": 17106,
+      "sha256": "2d15d694f8c0671acc57404fe851a352538520212872856d82f1519ab8a66c60"
     }
   ]
 }

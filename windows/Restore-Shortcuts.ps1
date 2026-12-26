@@ -8,7 +8,9 @@ if(-not $InspectOnly){
   $policyPath=Join-Path $Root 'installation.json'
   $policy=if(Test-Path -LiteralPath $policyPath){Get-Content -LiteralPath $policyPath -Raw|ConvertFrom-Json -AsHashtable}else{@{schemaVersion=1}}
   $policy.shortcutMode='separate'
-  [IO.File]::WriteAllText($policyPath,($policy|ConvertTo-Json -Depth 5),[Text.UTF8Encoding]::new($false))
+  $next=$policyPath+'.'+[guid]::NewGuid().ToString('N')+'.next'
+  [IO.File]::WriteAllText($next,($policy|ConvertTo-Json -Depth 5),[Text.UTF8Encoding]::new($false))
+  [IO.File]::Move($next,$policyPath,$true)
 }
 $shell=New-Object -ComObject WScript.Shell
 try{foreach($record in @((Get-Content -LiteralPath $index -Raw|ConvertFrom-Json).links)){
@@ -22,7 +24,12 @@ try{foreach($record in @((Get-Content -LiteralPath $index -Raw|ConvertFrom-Json)
     else{
       $link=$shell.CreateShortcut($record.path)
       try{if($link.TargetPath -ine (Join-Path $Root 'CodexEntry.exe')){throw 'Shortcut no longer belongs to this entry'}}finally{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($link)}
-      if($InspectOnly){$result.reason='ready-to-restore'}else{[IO.File]::WriteAllBytes($record.path,[IO.File]::ReadAllBytes($expected));$result.restored=$true}
+      if($InspectOnly){$result.reason='ready-to-restore'}else{
+        $stage=$record.path+'.'+[guid]::NewGuid().ToString('N')+'.next'
+        [IO.File]::Copy($expected,$stage)
+        if((Get-FileHash -LiteralPath $stage).Hash -ine $record.originalSha256 -or (Get-FileHash -LiteralPath $record.path).Hash -ine $record.replacementSha256){throw 'Backup or shortcut changed before restoration; preserved.'}
+        [IO.File]::Move($stage,$record.path,$true);$result.restored=$true
+      }
     }
   }catch{$result.error=$_.Exception.Message}
   [pscustomobject]$result

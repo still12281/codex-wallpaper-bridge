@@ -60,6 +60,8 @@ try{
  assert(releaseBody);releaseBody();
  await until(()=>next.evaluate('!!window.__codexWallpaperBridge?.ready&&!window.__cwbStartupAppearance'));
  // A normal switch still animates after the initial document has settled.
+ // The image can be ready before the new document receives its action binding.
+ await until(()=>next.evaluate('!!document.getElementById("codex-wallpaper-controls")?.__cwbToken&&typeof window.__codexWallpaperSend==="function"'));
  await next.evaluate('window.__wallpaperAnimations=0;const nativeAnimate=Element.prototype.animate;Element.prototype.animate=function(...args){if(this.id==="codex-wallpaper-bridge-layer")window.__wallpaperAnimations++;return nativeAnimate.apply(this,args);};window.__codexWallpaperSend(JSON.stringify({action:"select",selectedId:"replacement-image",token:document.getElementById("codex-wallpaper-controls").__cwbToken,id:8080}));true');
  await until(async()=>JSON.parse(await readFile(path.join(data,'settings.json'),'utf8')).selectedId==='replacement-image');
  assert.equal(await next.evaluate('window.__wallpaperAnimations'),1,'Selecting another wallpaper lost its fade');

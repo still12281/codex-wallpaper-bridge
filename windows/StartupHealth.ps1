@@ -81,7 +81,7 @@ function Repair-WallpaperEntryShortcuts {
   $shell=New-Object -ComObject WScript.Shell
   try{foreach($file in ($Candidates | Select-Object -Unique)){
     $result=[ordered]@{path=$file;changed=$false}
-    $before=$null;$link=$null;$readback=$null;$writeAttempted=$false
+    $before=$null;$link=$null;$readback=$null
     try{
       $link=$shell.CreateShortcut($file)
       $appId=[CodexWallpaperEntry.LinkIdentity]::Get($file)
@@ -91,16 +91,25 @@ function Repair-WallpaperEntryShortcuts {
       $backupFolder=Join-Path $Root 'backups/entry-shortcuts';[void][IO.Directory]::CreateDirectory($backupFolder)
       $backup=Join-Path $backupFolder ($key+'.lnk');if(-not (Test-Path -LiteralPath $backup)){[IO.File]::WriteAllBytes($backup,$before)}
       if(-not ('CodexWallpaperEntry.LinkIdentity' -as [type])){Add-Type -Path (Join-Path $PSScriptRoot 'ShortcutIdentity.cs')}
-      $link.TargetPath=$entry;$link.Arguments='';$link.WorkingDirectory=$Root;$link.IconLocation=$icon+',0';$writeAttempted=$true;$link.Save()
-      $actual=[CodexWallpaperEntry.LinkIdentity]::Set($file,'CodexWallpaperBridge.Codex',('"'+$entry+'"'),($icon+',0'))
-      $readback=$shell.CreateShortcut($file)
+      if((Get-FileHash -LiteralPath $backup -Algorithm SHA256 -ErrorAction Stop).Hash -ine $key){throw 'Shortcut backup mismatch; original preserved.'}
+      # Publish the restore record first. A crash before the final move leaves
+      # the original intact and its hash differs from the replacement.
+      $stage=$file+'.'+[guid]::NewGuid().ToString('N')+'.lnk'
+      [IO.File]::WriteAllBytes($stage,$before)
+      [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($link)
+      $link=$shell.CreateShortcut($stage)
+      $link.TargetPath=$entry;$link.Arguments='';$link.WorkingDirectory=$Root;$link.IconLocation=$icon+',0';$link.Save()
+      $actual=[CodexWallpaperEntry.LinkIdentity]::Set($stage,'CodexWallpaperBridge.Codex',('"'+$entry+'"'),($icon+',0'))
+      $readback=$shell.CreateShortcut($stage)
       if($readback.TargetPath -ine $entry -or $readback.Arguments -ne '' -or $actual -cne 'CodexWallpaperBridge.Codex'){throw 'Shortcut readback mismatch'}
       $indexPath=Join-Path $Root 'shortcut-replacements.json'
       $records=@();if(Test-Path -LiteralPath $indexPath){$records=@((Get-Content -LiteralPath $indexPath -Raw|ConvertFrom-Json).links)}
-      $records=@($records|Where-Object {$_.path -ine $file})+@([ordered]@{path=$file;backup=$backup;originalSha256=$key;replacementSha256=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()})
+      $records=@($records|Where-Object {$_.path -ine $file})+@([ordered]@{path=$file;backup=$backup;originalSha256=$key;replacementSha256=(Get-FileHash -LiteralPath $stage -Algorithm SHA256).Hash.ToLowerInvariant()})
       $next=$indexPath+'.next';[IO.File]::WriteAllText($next,(@{schemaVersion=1;links=$records}|ConvertTo-Json -Depth 5),[Text.UTF8Encoding]::new($false));[IO.File]::Move($next,$indexPath,$true)
+      if((Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash -ine $key){throw 'Shortcut changed before replacement; preserved.'}
+      [IO.File]::Move($stage,$file,$true)
       $result.changed=$true;$result.backup=$backup
-    }catch{$failure=$_.Exception.Message;if($writeAttempted -and $before){try{[IO.File]::WriteAllBytes($file,$before)}catch{$result.restoreError=$_.Exception.Message}};$result.error=$failure}
+    }catch{$result.error=$_.Exception.Message}
     finally{if($link){[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($link);$link=$null};if($readback){[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($readback);$readback=$null}}
     [pscustomobject]$result
   }}finally{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell)}

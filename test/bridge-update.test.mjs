@@ -106,6 +106,40 @@ test('an Inno receipt survives host restart and is bound to its operation',async
  assert.equal((await restarted.status()).phase,'installed');
 });
 
+test('interrupted activation blocks duplicate installs and recovers only a matching integrated release',async()=>{
+ const f=await fixture();await f.updater.start();await wait(()=>f.launches);
+ const request=JSON.parse(await readFile(f.requestFile)),{id}=request;
+ const active=path.join(f.root,'updates','active.json');
+ await writeFile(active,JSON.stringify({...JSON.parse(await readFile(active)),runner:'inno'}));
+ await writeFile(request.statusFile,JSON.stringify({id,phase:'error',message:'runner exited'}));
+ const hash=data=>createHash('sha256').update(data).digest('hex');
+ const metadata=JSON.stringify({version:'0.3.0'}),manifest=JSON.stringify({files:[{path:'package.json',sha256:hash(metadata)},{path:'windows/Start-CodexWallpaper.ps1',sha256:hash('fixture')}]});
+ const source=path.join(f.root,'versions','release-'+hash(manifest).slice(0,16));
+ await mkdir(source,{recursive:true});
+ await writeFile(path.join(source,'release-manifest.json'),manifest);
+ await writeFile(path.join(source,'package.json'),metadata);
+ const candidate=path.join(source,'windows','Start-CodexWallpaper.ps1');
+ await mkdir(path.dirname(candidate));await writeFile(candidate,'fixture');
+ const plan={root:f.root,schemaVersion:1,panelUpdateId:id,candidate,manifest:hash(manifest)};
+ const stage=phase=>writeFile(path.join(f.root,'install-transaction.json'),JSON.stringify({...plan,phase}));
+ await writeFile(path.join(f.root,'launch-script.txt'),candidate);
+ await writeFile(path.join(f.root,'install-status.json'),JSON.stringify({source,installed:true}));
+ await stage('checking');
+ let calls=0;
+ const resumed=createBridgeUpdater({root:f.root,currentVersion:'0.2.2',request:async()=>{calls++;throw Error()}});
+ assert.match((await resumed.start()).message,/安装步骤尚未完成/);
+ const activated=createBridgeUpdater({root:f.root,currentVersion:'0.3.0',request:async()=>{calls++;throw Error()}});
+ assert.match((await activated.start()).message,/安装步骤尚未完成/);
+ assert.equal(JSON.parse(await readFile(active)).id,id);
+ assert.equal(calls,0);
+ await stage('integrated');
+ await writeFile(path.join(source,'package.json'),'{}');
+ assert.notEqual((await resumed.status()).phase,'installed');
+ await writeFile(path.join(source,'package.json'),metadata);
+ assert.equal((await resumed.start()).phase,'installed');assert.equal(calls,0);
+ await activated.status();
+ await assert.rejects(readFile(active),{code:'ENOENT'});
+});
 test('empty, truncated and invalid pointers are preserved once, then retry performs normal verification',async()=>{
  for(const damaged of ['', '{"id":', '{}','null']){
   const f=await fixture(),folder=path.join(f.root,'updates'),active=path.join(folder,'active.json');

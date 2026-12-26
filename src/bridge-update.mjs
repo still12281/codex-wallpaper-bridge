@@ -8,6 +8,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 const repo='still12281/codex-wallpaper-bridge',base='https://github.com/'+repo;
 const latest='https://api.github.com/repos/'+repo+'/releases/latest';
 const installedMessage='更新已安装。保存工作并正常退出 Codex，再从壁纸入口打开，新版本即生效。';
+export const pendingInstallMessage='启动入口已切换，安装步骤尚未完成。若安装已中断，请在原数据目录重新运行安装向导。';
 const stable=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const operationId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 export function newerVersion(candidate,current){
@@ -68,6 +69,33 @@ const optionalRecord=async file=>{
  if(!record||typeof record!=='object'||Array.isArray(record))throw new SyntaxError();
  return record;
 };
+// A crash can separate activation from the final Inno receipt. Reconcile the
+// actual version with this operation before offering another installer.
+export async function installedTransaction(root,id,version){
+ const plan=await optionalRecord(path.join(root,'install-transaction.json'));
+ if(!plan||plan.panelUpdateId!==id||['prepared','rolled-back','check-failed'].includes(plan.phase))return null;
+ const matches=(a,b)=>typeof a==='string'&&path.isAbsolute(a)&&!path.relative(a,b);
+ if(plan.schemaVersion!==1||!matches(plan.root,root)||!/^[a-f0-9]{64}$/.test(plan.manifest))throw new SyntaxError();
+ const source=path.join(root,'versions','release-'+plan.manifest.slice(0,16));
+ const script=path.join(source,'windows','Start-CodexWallpaper.ps1');
+ const pointer=(await optional(path.join(root,'launch-script.txt')))?.trim();
+ if(plan.phase==='activating'&&pointer!==plan.candidate)return null;
+ if(!matches(pointer,script)||!matches(plan.candidate,script))throw new SyntaxError();
+ if(!['integrated','complete'].includes(plan.phase))return 'pending';
+ const request=await optionalRecord(path.join(root,'updates',id,'request.json'));
+ const status=await optionalRecord(path.join(root,'install-status.json'));
+ const manifest=await readFile(path.join(source,'release-manifest.json'));
+ const metadata=await readFile(path.join(source,'package.json'));
+ const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+ const actual=JSON.parse(metadata).version;
+ if(!stable.test(actual)||(version&&actual!==version)||request?.id!==id||!matches(request.dataDirectory,root)||
+    !matches(request.installer,path.join(root,'updates',id,'CodexWallpaperBridge-'+actual+'-Setup.exe'))||
+    !status?.installed||!matches(status.source,source)||hash(manifest)!==plan.manifest||
+    JSON.parse(manifest).files.find(f=>f.path==='package.json')?.sha256!==hash(metadata))throw new SyntaxError();
+ const bootstrap=await readFile(script);
+ if(JSON.parse(manifest).files.find(f=>f.path==='windows/Start-CodexWallpaper.ps1')?.sha256!==hash(bootstrap))throw new SyntaxError();
+ return 'installed';
+}
 // Serialize pointer changes across hosts, including the compare/remove in forget.
 // Publish a nonempty directory atomically. A crashed owner's unique marker is
 // safe to unlink even if another host has already acquired the lock.
@@ -142,7 +170,14 @@ export function createBridgeUpdater({root,currentVersion,request=fetch,launch,no
    }
   }catch(error){await rm(temp,{force:true}).catch(()=>{});throw error;}
  });
- const readInstallerResult=async op=>(await optional(path.join(path.dirname(op.statusFile),'setup-complete')))?.trim()===op.id;
+ const readInstallerResult=async op=>{
+  const file=path.join(folder,op.id,'setup-complete');
+  const receipt=await optional(file);
+  if(receipt!==null)return receipt.trim()===op.id;
+  const transaction=await installedTransaction(root,op.id,op.version);
+  if(transaction==='pending')throw Error(pendingInstallMessage);
+  return transaction==='installed';
+ };
  // A damaged pointer cannot identify the running attempt. Look only in local
  // UUID folders and bind every status, PID and completion receipt to its ID.
  const repairActive=()=>changeActive(folder,async()=>{
@@ -157,9 +192,11 @@ export function createBridgeUpdater({root,currentVersion,request=fetch,launch,no
    if(!entry.isDirectory())throw unknown;
    const file=name=>path.join(folder,id,name);
    const receipt=await optional(file('setup-complete'));
+   const activation=receipt===null?await installedTransaction(root,id):null;
+   if(activation==='pending')throw unknown;
    const result=receipt===null?await optionalRecord(file('status.json')):null;
    if(saved?.id===id)matched=true;
-   if(receipt?.trim()===id||(result?.id===id&&result.phase==='installed')){
+   if(receipt?.trim()===id||activation==='installed'||(result?.id===id&&result.phase==='installed')){
     const request=await optionalRecord(file('request.json'));
     const version=request?.id===id&&path.win32.basename(String(request.installer)).match(/^CodexWallpaperBridge-(\d+\.\d+\.\d+)-Setup\.exe$/)?.[1];
     if(!version||!stable.test(version))throw unknown;
@@ -213,7 +250,14 @@ export function createBridgeUpdater({root,currentVersion,request=fetch,launch,no
    if(!record)return snapshot();
    if(record.installed){state={...state,phase:'installed',latestVersion:record.installed,message:installedMessage};return snapshot();}
    const {saved}=record;
-   if(!newerVersion(saved.version,currentVersion)){await forget(saved.id);return snapshot();}
+   if(!newerVersion(saved.version,currentVersion)){
+    // The new host can start between pointer publication and integration.
+    // Keep the operation until its pending transaction has been resolved.
+    if(saved.version===currentVersion&&saved.runner==='inno')await readInstallerResult(saved);
+    await forget(saved.id);
+    if(state.message===pendingInstallMessage)state={currentVersion,phase:'idle',available:false};
+    return snapshot();
+   }
    if(operation)return snapshot();
    operation={...saved,statusFile:path.join(root,'updates',saved.id,'status.json')};
    state={...state,available:true,latestVersion:saved.version,phase:'installing',message:'正在读取上次更新的状态…'};

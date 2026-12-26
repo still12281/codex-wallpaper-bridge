@@ -66,6 +66,14 @@ System media and spectrum delivery follow active renderer subscriptions. The pan
 
 Generated media, projects, preferences, runtime records, launchers and backups remain separate from distribution sources. Backups include managed assets and keep references to external originals and projects. The manifest bound derives from the saved records and all supported media fields, including custom display variants. Search and request limits do not truncate saved libraries.
 
+## Windows activation
+
+Manifest v2 hashes the installed bytes. Text uses strict UTF-8 and LF. PowerShell, C# and Inno sources use a UTF-8 BOM and CRLF, and command files use CRLF without a BOM. Reviewed PNG files retain their original bytes. A temporary directory becomes a version only after every file has been written. Reinstalling checks existing bytes and preserves modified versions. Legacy manifests use their original normalized checksum rules during migration.
+
+Setup prepares the managed entry, runtime configuration, taskbar helper and startup support under `launchers/<release>`. The fixed `CodexEntry.exe` reads `launch-script.txt` once and runs the matching managed entry in the same process. The first upgrade keeps a copy of the legacy entry for the old pointer. The host uses the taskbar helper for its own release while a newer release awaits application restart.
+
+The installer serializes preparation and activation with the installation mutex. Inno resumes the matching transaction after copying its payload. The transaction records the previous script, candidate, component hashes, integration steps and panel operation ID. A failed entry inspection restores the previous verified script. Later shortcut, task and login changes can be retried independently of application startup. A missing completion receipt requires the matching active script, manifest, package metadata and completed integration record before the panel reports installation success.
+
 Inventory and cleanup share library reference checks. Cleanup retains ambiguous files, checks the current configuration and verifies physical directory and file identity before unlinking. Removing a cache name that shares a hard link does not count as reclaimed bytes. Set `CODEX_WALLPAPER_AUTO_PRUNE=0` in the host environment to suspend creation and automatic eviction of conversion cache entries. Manual cleanup still checks references.
 
 Use synthetic fixtures for regression reports. Local settings, chat content, source paths, media, runtime logs and backup directories are private.

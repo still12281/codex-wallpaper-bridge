@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 $fixture=Join-Path ([IO.Path]::GetTempPath()) ('cwb-update-runner-'+[guid]::NewGuid())
 $code=Join-Path $fixture 'code';$windows=Join-Path $code 'windows';$vendor=Join-Path $code 'vendor/codex-dynamic-skin/scripts'
 foreach($directory in @($windows,$vendor)){[void][IO.Directory]::CreateDirectory($directory)}
-foreach($file in @('AfterUpdateReconnect.ps1','UpdateReconnectPolicy.ps1','LaunchPolicy.ps1','CleanProcess.ps1','CleanProcess.cs')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot "../windows/$file") -Destination (Join-Path $windows $file) -ErrorAction Stop}
+foreach($file in @('AfterUpdateReconnect.ps1','UpdateReconnectPolicy.ps1','LaunchPolicy.ps1','CleanProcess.ps1','CleanProcess.cs','Runtime.ps1')){Copy-Item -LiteralPath (Join-Path $PSScriptRoot "../windows/$file") -Destination (Join-Path $windows $file) -ErrorAction Stop}
 $common=@'
 $script:fixtureClosed=$false
 $script:fixtureCreated=[datetime]::Parse($env:CWB_UPDATE_CREATED).ToUniversalTime()

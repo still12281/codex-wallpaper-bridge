@@ -97,6 +97,8 @@ $script = (Get-Content -LiteralPath (Join-Path $root 'launch-script.txt') -Raw).
   Codex.lnk               带官方图标的快捷方式
   launcher-runtime.json   已检测到的依赖路径
   launch-script.txt       当前安装版本的位置
+  install-transaction.json 安装步骤、原入口和候选入口
+  launchers\release-...\  当前及历史版本的启动组件
   settings.json          首次运行后生成的壁纸库和设置
   media\                 本项目管理的壁纸副本
   engines\               GPU / 音乐组件
@@ -105,6 +107,8 @@ $script = (Get-Content -LiteralPath (Join-Path $root 'launch-script.txt') -Raw).
 ```
 
 程序会复制到安装目录。安装成功后，下载的 ZIP 和解压文件夹可以移走；不要移动正在使用的安装目录。升级时重新下载、解压并运行 `Install.cmd`，继续使用原数据目录。安装器保留旧版本，不自动清理你的数据。
+
+安装器在独立目录校验并构建新版本。入口切换后先自检，失败时恢复上一个已核验的启动指针。若安装在更新快捷方式、登录启动或重连任务时中断，已通过自检的入口仍可用。请使用相同版本和原数据目录重新运行安装程序，核对原先选择的选项。安装器会保留手动修改过的快捷方式。遇到版本文件被修改的提示，请保留现场并备份修改，避免直接覆盖版本目录。
 
 升级后保存工作、正常退出 Codex，再从壁纸入口重新打开，使新程序版本生效。安装器不会结束正在使用的客户端或旧宿主；同一 Windows 会话同时运行两个安装器时会明确停止后启动的那个。
 

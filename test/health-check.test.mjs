@@ -174,6 +174,20 @@ test('existing playback copy survives a missing external original and missing se
  entry.file='media/missing.mp4';
  assert.match((await check()).media.detail,/副本缺失/);
 });
+test('a host started from the new pointer still reports unfinished integration',async()=>{
+ const {root,check,install,options}=await fixture();
+ const manifest='a'.repeat(64);
+ await install('release-'+manifest.slice(0,16),options.version);
+ const candidate=await readFile(path.join(root,'launch-script.txt'),'utf8');
+ await mkdir(path.join(root,'updates'));
+ const active=path.join(root,'updates','active.json');
+ const saved=JSON.stringify({id:uid,version:options.version,createdAt:Date.now()});
+ await writeFile(active,saved);
+ await writeFile(path.join(root,'install-transaction.json'),JSON.stringify({schemaVersion:1,root,manifest,candidate,phase:'shortcuts',panelUpdateId:uid}));
+ assert.match((await check()).update.detail,/安装步骤尚未完成/);
+ assert.equal(await readFile(active,'utf8'),saved);
+});
+
 test('installed version, broken or aged update and completion receipt are distinguished without changing any record',async()=>{
  const {root,check,install,status}=await fixture();
  status.automaticSurfaces.lastScan={scanned:1,failed:1};

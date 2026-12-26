@@ -22,13 +22,15 @@ try{
     if(-not $powerShell){throw "WinGet returned $wingetExit and no usable PowerShell 7 was found. Install PowerShell 7 or enable its pwsh.exe app execution alias."}
   }
   $env:CODEX_WALLPAPER_PWSH=$powerShell
+  $setupId=[guid]::NewGuid().ToString('N')
   $arguments=@('-NoProfile','-ExecutionPolicy','Bypass','-File',(Join-Path $PSScriptRoot 'Install-Wallpaper.ps1'),'-DataDirectory',$DataDirectory,'-ShortcutMode',$ShortcutMode,'-UpdateReconnect',$UpdateReconnect,'-LoginStartup',$LoginStartup,'-NonInteractive','-NoPause')
+  $arguments+=@('-SetupId',$setupId)
   if($SkipPreparation){$arguments+='-SkipPreparation'}
   if($InstallVideoTools){$arguments+='-InstallVideoTools'}
   if($InstallNativeCapture){$arguments+='-InstallNativeCapture'}
   if($PanelUpdateId){$arguments+=@('-PanelUpdateId',$PanelUpdateId)}
   & $powerShell @arguments
   if($LASTEXITCODE -ne 0){throw ('Installation failed with exit code '+$LASTEXITCODE+'. See '+$LogPath)}
-  [IO.File]::WriteAllText($ResultPath,("[Install]`r`nDataDirectory="+[IO.Path]::GetFullPath($DataDirectory)+"`r`nPowerShell="+$powerShell+"`r`n"),[Text.Encoding]::Unicode)
+  [IO.File]::WriteAllText($ResultPath,("[Install]`r`nDataDirectory="+[IO.Path]::GetFullPath($DataDirectory)+"`r`nPowerShell="+$powerShell+"`r`nSetupId="+$setupId+"`r`n"),[Text.Encoding]::Unicode)
 }catch{Write-Error $_ -ErrorAction Continue;exit 1}
 finally{if($setupTranscript){Stop-Transcript|Out-Null}}

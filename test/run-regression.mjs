@@ -15,7 +15,7 @@ const tests={
   ...['clean-process','client-window','client-window-binding','launch-policy','process-snapshot','root-revalidation',
    'tcp-listeners','startup-support','host-handoff','cdp-endpoint','startup-shutdown','startup-health',
    'login-startup','entry-queue','entry-window-dispatch'].map(powershell)],
- install:['install-options','install-upgrade','install-dependencies','uninstall-shortcuts','update-reconnect',
+ install:['install-options','install-upgrade','install-activation','install-dependencies','uninstall-shortcuts','update-reconnect',
   'update-runner','bridge-update-runner','remote-bootstrap','install-runtime'].map(powershell),
  audio:[['node','test/system-audio-integration.mjs']],
  recovery:[['node','--test','test/media-power.test.mjs','test/system-media.test.mjs'],
