@@ -45,7 +45,7 @@ async function prune(root,settings,all){
  return removed.length;
 }
 export async function rememberConversion(root,key,file,settings){
- if(!key)return;
+ if(!key||process.env.CODEX_WALLPAPER_AUTO_PRUNE==='0')return;
  const destination=target(root,key,path.extname(file)),directory=path.dirname(destination);
  await mkdir(directory,{recursive:true});
  if((await stat(path.join(root,file))).size>maxBytes)return;

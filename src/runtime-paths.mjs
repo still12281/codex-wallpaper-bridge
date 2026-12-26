@@ -1,4 +1,5 @@
-import {mkdir,readFile,writeFile,readdir,access} from 'node:fs/promises';
+import {readSettings} from './settings-store.mjs';
+import {mkdir,readdir,access} from 'node:fs/promises';
 import {accessSync,constants} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -26,5 +27,5 @@ export async function findFFmpeg(){
 export function defaultSettings(){return {schemaVersion:1,library:[],selectedId:null,lightOverlay:.4,darkOverlay:.4,composerOverlay:.25,pauseOnBlur:true,palette:{r:20,g:22,b:28,dark:true},playback:{maxWidth:1280,fps:24},rendererPreferenceMigrated:true,engineSearch:{scope:'global',kind:'engine',folder:''},rendererPriority:{scene:'webwallgl',web:'native'},surfaceSync:{code:true,embedded:true},visual:{...visualDefaults},presets:[],hiddenWallpaperIds:[],collections:{favorites:[],recent:[],groups:[]},rotation:{groupId:null,enabled:false,intervalSeconds:60,order:'sequential',ids:[]},systemMedia:{enabled:false,audio:false,audioFps:30}}}
 export async function loadSettings(root=getDataRoot()){
  await mkdir(path.join(root,'media'),{recursive:true});await mkdir(path.join(root,'staging'),{recursive:true});
- try{return JSON.parse(await readFile(path.join(root,'settings.json'),'utf8'))}catch(error){if(error.code!=='ENOENT')throw error;const settings=defaultSettings();await writeFile(path.join(root,'settings.json'),JSON.stringify(settings,null,2),{flag:'wx'});return settings}
+ return readSettings(root,defaultSettings);
 }

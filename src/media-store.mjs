@@ -22,21 +22,34 @@ export async function removeManagedFile(root,settings,file){
  return (await removeManagedFiles(root,settings,[file]))>0;
 }
 
-export async function commitConverted(root,settings,entry,converted,previous,apply,save){
+// Promote to a fresh name first. The caller owns the configuration and
+// presentation transaction. A failed adoption releases only our new output.
+export async function adoptConverted(root,settings,converted,previous,adopt){
  const {destination,cacheKey,direct,...media}=converted;
- if(direct){
-  try{Object.assign(entry,media);await apply();await save(root,settings);}
-  catch(error){for(const key of Object.keys(entry))delete entry[key];Object.assign(entry,previous);await apply().catch(()=>{});throw error;}
-  if(previous.file&&previous.file!==entry.file)await removeManagedFile(root,settings,previous.file).catch(()=>{});
-  return;
+ try{
+  if(destination&&!direct){
+   const final='media/wallpaper-'+randomUUID()+path.extname(destination);
+   await rename(path.join(root,media.file),path.join(root,final));
+   media.file=final;
+  }
+  await adopt(media);
+ }catch(error){
+  if(!direct)await removeManagedFile(root,settings,media.file).catch(()=>{});
+  throw error;
  }
- // Every commit owns a new final file. Never overwrite bytes used by a rollback
- // or a saved custom tier, including when an older converter supplies a stable name.
- const final=destination?'media/wallpaper-'+randomUUID()+path.extname(destination):media.file;
- let moved=false;
- try{if(destination){await rename(path.join(root,media.file),path.join(root,final));moved=true;}Object.assign(entry,media,{file:final});await apply();await save(root,settings)}
- catch(error){for(const key of Object.keys(entry))delete entry[key];Object.assign(entry,previous);await apply().catch(()=>{});await removeManagedFile(root,settings,moved?final:media.file).catch(()=>{});throw error}
  // Saving is the commit point. A cleanup failure cannot roll back persisted state.
- await rememberConversion(root,cacheKey,entry.file,settings).catch(()=>{});
- if(previous.file&&previous.file!==entry.file)await removeManagedFile(root,settings,previous.file).catch(()=>{});
+ if(!direct)await rememberConversion(root,cacheKey,media.file,settings).catch(()=>{});
+ if(previous?.file&&previous.file!==media.file)await removeManagedFile(root,settings,previous.file).catch(()=>{});
+}
+
+export function commitConverted(root,settings,entry,converted,previous,apply,save){
+ return adoptConverted(root,settings,converted,previous,async media=>{
+  try{Object.assign(entry,media);await apply();await save(root,settings);}
+  catch(error){
+   for(const key of Object.keys(entry))delete entry[key];
+   Object.assign(entry,previous);
+   await apply().catch(()=>{});
+   throw error;
+  }
+ });
 }

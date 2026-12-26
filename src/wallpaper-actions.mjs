@@ -1,6 +1,6 @@
 import {getPowerShell} from './runtime-paths.mjs';
 import {fileURLToPath} from 'node:url';
-import {open,realpath,writeFile,rename,mkdir,stat} from 'node:fs/promises';
+import {open,realpath,rename,mkdir,stat} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {libraryPreview,hashMedia,duplicateEntry} from './library-preview.mjs';
 import path from 'node:path';
@@ -13,21 +13,20 @@ import {createImportJobs} from './import-jobs.mjs';
 import {clearConversionCache,rememberConversion} from './conversion-cache.mjs';
 import {readWallpaperProperties,validatePropertyPatch,propertyDefinitions,effectivePropertyValues} from './wallpaper-properties.mjs';
 import {currentEngineSource,getCurrentEngineProject,inspectEngineProject} from './wallpaper-engine-source.mjs';
-import {referenceHolders,isConversionCacheFile,validateLibrary} from './library-references.mjs';
-import {withDataLock} from './data-lock.mjs';
-import {commitConverted,removeManagedFiles,removeManagedFile} from './media-store.mjs';
+import {referenceHolders,isConversionCacheFile} from './library-references.mjs';
+import {settingsStore} from './settings-store.mjs';
+export {saveConfig} from './settings-store.mjs';
+import {createSelectionCoordinator,isMedia,selectionStopped} from './selection-coordinator.mjs';
+import {adoptConverted,commitConverted,removeManagedFiles,removeManagedFile} from './media-store.mjs';
 import {describeProject,realtimeProfile,gpuProfile,findWorkshopProject} from './realtime-source.mjs';
 import {sanitizeVisual,sanitizeReading,appearanceSnapshot,parsePreset,nextRotation,rotationSource} from './appearance-model.mjs';
 import {normalizedCollections,collectionEdit} from './library-collections.mjs';
 import {wallpaperSettings,preferencePatch,retainedPreferences} from './wallpaper-preferences.mjs';
 import {AUDIO_FPS_OPTIONS,normalizeAudioFps} from './system-media.mjs';
-import {DISPLAY_TIERS,effectiveMediaSettings,effectiveEntry} from './display-tiers.mjs';
+import {DISPLAY_TIERS,effectiveMediaSettings} from './display-tiers.mjs';
 import {libraryGroups} from './library-model.mjs';
-import {resolveAuthorizedMedia} from './media-file-source.mjs';
 import {prepareRelocation,displacedSource} from './media-relocation.mjs';
-const isMedia=entry=>!!entry?.file&&!['realtime','webwallgl'].includes(entry.mode)&&entry.needsRunConfirmation!==true;
 const types={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm'};
-export async function saveConfig(root,settings,beforeCommit){validateLibrary(settings);return withDataLock(root,async()=>{const temp=path.join(root,'settings.next.json');await writeFile(temp,JSON.stringify(settings,null,2));beforeCommit?.();await rename(temp,path.join(root,'settings.json'))});}
 export function normalizeLibrary(settings){
  settings.library??=[];settings.selectedId??=null;settings.pauseOnBlur??=true;settings.playback??={maxWidth:1280,fps:24};
  if(settings.rendererPreferenceMigrated!==true){
@@ -58,8 +57,18 @@ function rotationBlocked(settings){
  return '至少需要两个可用的壁纸项目，目前可用 '+playable+' 项'+(reasons.length?'（'+reasons.join('、')+'）':'')+'。当前背景保持不变。';
 }
 export function createActions(root,settings,apply,applyAppearance=apply,services={}){
+ const store=settingsStore(root,settings);
  const uploads=new Map(),catalog=createEngineCatalog(),confirmations=new Map(),jobs=createImportJobs({progress:services.onImportProgress});
- const assertCurrent=()=>services.assertSelectionCurrent?.();
+ const disposed=new WeakSet();
+ let generation=0,active=null,tail=Promise.resolve();
+ const assertCurrent=()=>{
+  services.assertSelectionCurrent?.();
+  if(active&&active.ticket!==generation)throw Object.assign(Error('已跳过先前的选择'),{code:'CWB_SELECTION_SUPERSEDED'});
+  const owner=active?.owner;
+  if(disposed.has(owner)||owner?.ws&&owner.ws.readyState!==1)throw Object.assign(Error('操作窗口已断开，原操作已过期'),{code:'IMPORT_CANCELLED'});
+ };
+ const persist=(next=settings,guard=assertCurrent)=>store.commit(next,{guard});
+ const selection=createSelectionCoordinator({root,settings,store,apply,assertCurrent});
  const currentMedia=()=>effectiveMediaSettings(wallpaperSettings(settings));
  const checkedPreset=id=>{
   const preset=settings.presets.find(p=>p.id===id);
@@ -73,7 +82,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
   Object.assign(settings,patch);
   try{
    await refresh();
-   await saveConfig(root,settings);
+   await persist();
   }catch(error){
    for(const [key,present,value]of previous){
     if(present)settings[key]=value;
@@ -88,71 +97,13 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
   return {config:settings};
  };
  const commitAppearance=patch=>commitSettings(patch,applyAppearance);
- const saveSelection=async(entry,{manual=true,onlyIfChanged=false}={})=>{
-  const groups=manual&&libraryGroups(settings.library,entry.id);
-  const group=manual&&groups.find(group=>group.id===entry.id);
-  const collections=group&&normalizedCollections(settings,new Set(),groups);
-  const used=group&&collections.recent[0]!==group.logicalId;
-  if(used)collections.recent=[group.logicalId,...collections.recent.filter(id=>id!==group.logicalId)];
-  const preferred=group?group.entries.filter(variant=>variant.preferredRenderer===true):[];
-  const previous=entry?.preferredRenderer,fallback=settings.realtimeFallbackId;
-  const changed=manual&&(preferred.length!==1||preferred[0]!==entry);
-  assertCurrent();
-  if(isMedia(entry))settings.realtimeFallbackId=entry.id;
-  else if(!entry)delete settings.realtimeFallbackId;
-  if(onlyIfChanged&&!changed&&!used&&settings.realtimeFallbackId===fallback)return;
-  if(changed){
-   for(const variant of preferred)delete variant.preferredRenderer;
-   entry.preferredRenderer=true;
-  }
-  try{
-   await saveConfig(root,collections?{...settings,collections}:settings,assertCurrent);
-   if(collections)settings.collections=collections;
-  }
-  catch(error){
-   if(fallback===undefined)delete settings.realtimeFallbackId;
-   else settings.realtimeFallbackId=fallback;
-   if(changed){
-    if(previous===undefined)delete entry.preferredRenderer;
-    else entry.preferredRenderer=previous;
-    for(const variant of preferred)variant.preferredRenderer=true;
-   }
-   throw error;
-  }
- };
- // A candidate is committed only after the player accepts its first frame.
- // A persistence failure or a newer choice must never try another candidate.
- const applyFallback=async()=>{
-  const hidden=new Set(settings.hiddenWallpaperIds||[]);
-  const candidates=libraryGroups(settings.library,settings.selectedId)
-   .filter(group=>!group.entries.some(e=>[e.id,e.sourceKey,e.workshopId].some(key=>hidden.has(key))))
-   .flatMap(group=>group.entries.filter(isMedia));
-  const preferred=candidates.findIndex(e=>e.id===settings.realtimeFallbackId);
-  if(preferred>0)candidates.unshift(...candidates.splice(preferred,1));
-  const skipped=[];
-  for(const entry of candidates){
-   assertCurrent();
-   try{
-    await resolveAuthorizedMedia(root,settings,effectiveEntry(entry).file);
-    settings.selectedId=entry.id;
-    await apply({recovering:true});
-   }catch(error){
-    if(error.code==='CWB_SELECTION_SUPERSEDED'||error.code==='CWB_NO_VISIBLE_TARGET')throw error;
-    skipped.push({id:entry.id,error:error.message});continue;
-   }
-   await saveSelection(entry,{manual:false});
-   return {selectedId:entry.id,skipped,message:'已恢复可用的图片或视频背景。'};
-  }
-  assertCurrent();settings.selectedId=null;
-  await apply({recovering:true});
-  await saveSelection(null,{manual:false});
-  return {selectedId:null,skipped,message:'没有可用的图片或视频，已恢复原生背景。'};
- };
- const recover=async()=>{
-  const previous=settings.selectedId,palette=settings.palette;
-  try{return await applyFallback();}
-  catch(error){settings.selectedId=previous;settings.palette=palette;throw error;}
- };
+ const importConverted=(entry,converted,applyNow)=>adoptConverted(root,settings,converted,null,media=>
+  selection.run(async tx=>{
+   Object.assign(entry,media);
+   settings.library.push(entry);
+   if(applyNow)await tx.select(entry);
+   else await tx.save();
+  }));
  const realtimeRendererFor=entry=>entry.mode==='webwallgl'?'webwallgl':entry.engine==='chromium-web'?'chromium-web':entry.engine==='wallpaper-engine-h264'?'native-h264':'native';
  const validateRealtimeProject=(project,renderer)=>{
   if(!['scene','web'].includes(project.type))throw Error('此项目不支持实时模式');
@@ -185,25 +136,10 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    return requestEntryRunConfirmation(c,selected,remember);
   }
   if(settings.selectedId===id&&(!services.isSelectedHealthy||await services.isSelectedHealthy(c))){
-   if(remember)await saveSelection(selected,{onlyIfChanged:true});
+   if(remember)await selection.run(tx=>tx.select(selected,{alreadyShowing:true}));
    return {config:settings,message:'当前已使用此壁纸。'};
   }
-  const previous=settings.selectedId,palette=settings.palette;
-  settings.selectedId=id;
-  let prepared=false;
-  try{
-   await apply();
-   prepared=true;
-   await saveSelection(selected,{manual:remember});
-  }catch(error){
-   settings.selectedId=previous;settings.palette=palette;
-   if(error.code!=='CWB_SELECTION_SUPERSEDED'){
-    try{await apply();}
-    catch(restoreError){throw Object.assign(Error(error.message+'；旧背景恢复未确认：'+restoreError.message,{cause:error}),{code:restoreError.code==='CWB_SELECTION_SUPERSEDED'?restoreError.code:'CWB_SELECTION_RESTORE_FAILED'});}
-    if(prepared)throw Object.assign(Error('壁纸设置保存失败：'+error.message,{cause:error}),{code:'CWB_SELECTION_SAVE_FAILED'});
-   }
-   throw error;
-  }
+  await selection.run(tx=>tx.select(selected,{manual:remember}));
   return {config:settings};
  };
  const assertPersistentInput=async file=>{
@@ -211,7 +147,22 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    throw Error('不能将临时转换缓存用作原素材，请先复制到素材目录后重新选择。');
  };
  const options=(c,req)=>{const job=jobs.get(c,req.operationId);return {acceptSizeRisk:req.acceptSizeRisk,signal:job?.controller.signal,onProgress:value=>jobs.report(job,{item:job?.item,...value})};};
- const committing=async(c,req,converted)=>{const job=jobs.get(c,req.operationId);if(job?.controller.signal.aborted){if(converted)await removeManagedFile(root,settings,converted.file);throw job.controller.signal.reason;}if(job)job.phase='committing';services.setImportPreparing?.(false);};
+ const committing=async(c,req,converted)=>{
+  const job=jobs.get(c,req.operationId);
+  try{
+   job?.controller.signal.throwIfAborted();
+   assertCurrent();
+   if(req.projectToken&&catalog.operation(c,req.projectToken)){
+    await catalog.resolve(req.projectToken,c,req.operationId);
+    job?.controller.signal.throwIfAborted();
+   }
+  }catch(error){
+   if(converted&&!converted.direct)await removeManagedFile(root,settings,converted.file).catch(()=>{});
+   throw error;
+  }
+  if(job)job.phase='committing';
+  services.setImportPreparing?.(false);
+ };
  const clearUpload=async u=>{await u.handle?.close().catch(()=>{});uploads.delete(u.id);await removeManagedFile(root,settings,u.file).catch(()=>{});};
  const populateHashes=async(options={})=>{for(const entry of settings.library){if(entry.contentHash||['realtime','webwallgl'].includes(entry.mode))continue;const source=entry.sourceFile;if(!source)continue;try{options.signal?.throwIfAborted();const file=path.resolve(root,source);if(options.bytes!==undefined&&(await stat(file)).size!==options.bytes)continue;entry.contentHash=await hashMedia(file,options);}catch(error){if(options.signal?.aborted)throw options.signal.reason;}}};
  const duplicate=(entry,applyNow,policy)=>policy==='skip'?{config:settings,duplicateSkipped:entry.name,message:'已跳过重复壁纸：'+entry.name}:{duplicate:{existingId:entry.id,name:entry.name,apply:applyNow},message:'该壁纸已在我的壁纸中。'};
@@ -233,9 +184,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
   const authorized=authorizeRealtime===true;
   const {entry}=createRealtimeEntry(project,renderer,limits,{needsRunConfirmation:!authorized});
   await committing(c,req);
-  settings.library.push(entry);
-  try{await saveConfig(root,settings);}
-  catch(error){settings.library.splice(settings.library.indexOf(entry),1);throw error;}
+  await selection.run(tx=>{settings.library.push(entry);return tx.save();});
   return {config:settings,message:authorized?'实时壁纸已保存并授予本批次运行确认；当前背景保持不变，可直接参与轮播。':'实时壁纸已保存为待首次确认；首次手动应用时确认一次，确认前不参与轮播，当前背景保持不变。'};
  };
  const requestRealtime=async(c,projectRoot,applyNow,profile,renderer='native',duplicatePolicy,nativeFull=false,rendererTargetId)=>{
@@ -296,7 +245,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    const previous=group.entries.map(entry=>({entry,values:entry.userProperties})),next=Object.create(null);
    if(req.action!=='wallpaper-properties-reset'){Object.assign(next,structuredClone(source.userProperties||{}));Object.assign(next,validatePropertyPatch(model.project,req.values));}
    for(const {entry}of previous){if(Object.keys(next).length)entry.userProperties=structuredClone(next);else delete entry.userProperties;}
-   let applied=false;try{applied=!!await services.updateProperties?.(effectivePropertyValues(model.project,next));await saveConfig(root,settings);}catch(error){for(const {entry,values}of previous){if(values===undefined)delete entry.userProperties;else entry.userProperties=values;}await services.updateProperties?.(effectivePropertyValues(model.project,source.userProperties||{})).catch(()=>{});throw error;}
+   let applied=false;try{applied=!!await services.updateProperties?.(effectivePropertyValues(model.project,next));await persist();}catch(error){for(const {entry,values}of previous){if(values===undefined)delete entry.userProperties;else entry.userProperties=values;}await services.updateProperties?.(effectivePropertyValues(model.project,source.userProperties||{})).catch(()=>{});throw error;}
    return {config:settings,properties:describe(next,applied),message:applied?'已更新当前GPU场景的作者属性，无需重新加载。':'已按此壁纸保存；GPU 场景可实时应用，网页浏览器模式下次重新加载时生效；原版兼容暂不接入。'};
   }
 
@@ -328,7 +277,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    const {particles,postProcessing,antiAliasing,videoTexScale}=req;
    if(!['low','medium','high'].includes(particles)||!['low','medium','high'].includes(postProcessing)||!['off','fxaa','msaa2','msaa4'].includes(antiAliasing)||![.5,.75,1].includes(videoTexScale))throw Error('场景画质参数无效');
    const previous=structuredClone(entry);entry.quality={particles,postProcessing,antiAliasing};entry.videoTexScale=videoTexScale;entry.displayTier='custom';delete entry.customDisplay;
-   try{await apply();await services.configureMedia?.(currentMedia());await saveConfig(root,settings)}catch(error){Object.keys(entry).forEach(k=>delete entry[k]);Object.assign(entry,previous);await apply();await services.configureMedia?.(currentMedia());throw error;}
+   try{await apply();await services.configureMedia?.(currentMedia());await persist()}catch(error){Object.keys(entry).forEach(k=>delete entry[k]);Object.assign(entry,previous);await apply();await services.configureMedia?.(currentMedia());throw error;}
    return {config:settings,message:'已应用自定义场景画质；效果链保持开启。'};
   }
   if(req.action==='display-tier'){
@@ -361,7 +310,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
       }
      }
     }
-    entry.displayTier=req.tier;await apply();await services.configureMedia?.(currentMedia());await saveConfig(root,settings);
+    entry.displayTier=req.tier;await apply();await services.configureMedia?.(currentMedia());await persist();
    }catch(error){for(const k of Object.keys(entry))delete entry[k];Object.assign(entry,previous);await services.configureMedia?.(currentMedia());await apply();if(created)await removeManagedFile(root,settings,created);throw error;}
    if(convertedCacheKey&&entry.file&&!path.isAbsolute(entry.file))await rememberConversion(root,convertedCacheKey,entry.file,settings).catch(()=>{});
    for(const oldFile of new Set([previous.file,previous.staticFile,previous.customDisplay?.file].filter(Boolean)))await removeManagedFile(root,settings,oldFile).catch(()=>{});
@@ -373,7 +322,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    if(!isMedia(entry)||typeof req.apply!=='boolean')throw Error('请重新选择要定位的壁纸。');
    const media=await catalog.resolve(req.projectToken,c,req.operationId);
    if(req.expectedSelection!==undefined&&req.expectedSelection!==settings.selectedId)throw Error('当前壁纸已切换，请重新定位。');
-   const previous=settings.selectedId,original=settings.library,index=original.indexOf(entry),palette=settings.palette;
+   const previous=settings.selectedId,original=settings.library,index=original.indexOf(entry);
    const {next,converted}=await prepareRelocation(root,settings,entry,media,options(c,req));
    try{
     await committing(c,req);
@@ -384,24 +333,15 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
     throw error;
    }
    const refresh=req.apply||previous===entry.id;
-   settings.library=original.with(index,next);
-   if(req.apply)settings.selectedId=entry.id;
-   const install=async()=>{
-    if(next.sourcePath!==media.file)return;
+   const adopt=media=>selection.run(async tx=>{
+    if(media)Object.assign(next,media);
     if(converted&&entry.customDisplay?.file===entry.file)next.customDisplay={...entry.customDisplay,file:next.file,mime:next.mime};
-    if(refresh)await apply();
-   };
-   const persist=()=>refresh?saveSelection(next,{manual:req.apply}):saveConfig(root,settings,assertCurrent);
-   try{
-    if(converted)await commitConverted(root,settings,next,converted,entry,install,persist);
-    else{await install();await persist();}
-   }catch(error){
-    settings.library=original;settings.selectedId=previous;settings.palette=palette;
-    if(refresh&&error.code!=='CWB_SELECTION_SUPERSEDED'){
-     try{await apply();}catch(restore){error.message+='；旧背景恢复失败：'+restore.message;}
-    }
-    throw error;
-   }
+    settings.library=original.with(index,next);
+    if(refresh)await tx.select(next,{manual:req.apply});
+    else await tx.save();
+   });
+   if(converted)await adoptConverted(root,settings,converted,entry,adopt);
+   else await adopt();
    return {config:settings,message:req.apply?'已重新定位并应用壁纸。':'已更新原文件位置。'};
   }
   if(req.action==='duplicate-use'){
@@ -432,20 +372,20 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
   }
   if(req.action==='preset-export'){const name=String(req.name||'我的外观').trim().slice(0,80)||'我的外观';return {preset:JSON.stringify({format:'codex-wallpaper-appearance',version:1,name,appearance:appearanceSnapshot(wallpaperSettings(settings))},null,2)};}
   if(req.action==='preset-save'||req.action==='preset-import'){
-   const preset=req.action==='preset-import'?parsePreset(req.json):{name:String(req.name||'我的外观').trim().slice(0,80)||'我的外观',appearance:appearanceSnapshot(wallpaperSettings(settings))};if(settings.presets.length>=50)throw Error('最多保存50个外观预设');const entry={id:randomUUID(),...preset};settings.presets.push(entry);try{await saveConfig(root,settings);}catch(error){settings.presets.pop();throw error;}return {config:settings,message:'外观预设已保存，未切换当前外观。'};
+   const preset=req.action==='preset-import'?parsePreset(req.json):{name:String(req.name||'我的外观').trim().slice(0,80)||'我的外观',appearance:appearanceSnapshot(wallpaperSettings(settings))};if(settings.presets.length>=50)throw Error('最多保存50个外观预设');const entry={id:randomUUID(),...preset};settings.presets.push(entry);try{await persist();}catch(error){settings.presets.pop();throw error;}return {config:settings,message:'外观预设已保存，未切换当前外观。'};
   }
   if(req.action==='preset-apply'){
    const appearance=checkedPreset(req.presetId);
    await commitAppearance(wallpaperSettings(settings).localPreferences?preferencePatch(settings,appearance):appearance);
    return {config:settings,message:'已应用整套外观；壁纸和素材库保持不变。'};
   }
-  if(req.action==='preset-delete'){const index=settings.presets.findIndex(p=>p.id===req.presetId);if(index<0)throw Error('预设不存在');const [removed]=settings.presets.splice(index,1);try{await saveConfig(root,settings);}catch(error){settings.presets.splice(index,0,removed);throw error;}return {config:settings};}
+  if(req.action==='preset-delete'){const index=settings.presets.findIndex(p=>p.id===req.presetId);if(index<0)throw Error('预设不存在');const [removed]=settings.presets.splice(index,1);try{await persist();}catch(error){settings.presets.splice(index,0,removed);throw error;}return {config:settings};}
   if(req.action==='library-visibility'){
-   if(!Array.isArray(req.ids)||req.ids.length>3000||req.ids.some(id=>typeof id!=='string'||id.length>128)||typeof req.hidden!=='boolean')throw Error('隐藏项目无效');const previous=settings.hiddenWallpaperIds,ids=new Set(previous);for(const id of req.ids)req.hidden?ids.add(id):ids.delete(id);if(ids.size>6000)throw Error('隐藏记录达到上限');settings.hiddenWallpaperIds=[...ids];try{await saveConfig(root,settings);}catch(error){settings.hiddenWallpaperIds=previous;throw error;}return {config:settings,message:req.hidden?'已隐藏所选壁纸，原文件保持不变。':'已恢复所选壁纸。'};
+   if(!Array.isArray(req.ids)||req.ids.length>3000||req.ids.some(id=>typeof id!=='string'||id.length>128)||typeof req.hidden!=='boolean')throw Error('隐藏项目无效');const previous=settings.hiddenWallpaperIds,ids=new Set(previous);for(const id of req.ids)req.hidden?ids.add(id):ids.delete(id);if(ids.size>6000)throw Error('隐藏记录达到上限');settings.hiddenWallpaperIds=[...ids];try{await persist();}catch(error){settings.hiddenWallpaperIds=previous;throw error;}return {config:settings,message:req.hidden?'已隐藏所选壁纸，原文件保持不变。':'已恢复所选壁纸。'};
   }
   if(req.action==='collection-edit'){
    const {patch,...result}=collectionEdit(settings,req,randomUUID);
-   await saveConfig(root,{...settings,...patch});
+   await persist({...settings,...patch});
    Object.assign(settings,patch);
    return {config:settings,...result};
   }
@@ -456,7 +396,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    const available=new Set(settings.library.filter(e=>['realtime','webwallgl'].includes(e.mode)?e.projectRoot:e.file).map(e=>e.id));
    if(typeof req.enabled!=='boolean'||!Number.isInteger(req.intervalSeconds)||req.intervalSeconds<10||req.intervalSeconds>86400||!['sequential','shuffle'].includes(req.order)||!Array.isArray(req.ids)||req.ids.length>3000||req.ids.some(id=>typeof id!=='string'||!available.has(id)&&!saved.has(id)))throw Error('轮播参数无效');
    const rotation={enabled:req.enabled,intervalSeconds:req.intervalSeconds,order:req.order,ids:[...new Set(req.ids)],groupId};
-   await saveConfig(root,{...settings,rotation});
+   await persist({...settings,rotation});
    settings.rotation=rotation;
    const reason=rotationBlocked(settings);
    return {config:settings,message:'轮播设置已保存。'+reason};
@@ -465,7 +405,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    const tried=new Set(),skipped=[];let next;
    while((next=nextRotation(settings,Math.random,tried))){
     try{const result=await selectWallpaper(c,next.id,false);return {...result,rotation:{skipped},message:skipped.length?'已切换，跳过 '+skipped.length+' 个失败项目。':'已切换到下一张壁纸。'};}
-    catch(error){if(['CWB_SELECTION_SUPERSEDED','CWB_SELECTION_SAVE_FAILED','CWB_SELECTION_RESTORE_FAILED'].includes(error.code))throw error;const group=libraryGroups(settings.library,settings.selectedId).find(g=>g.entries.some(e=>e.id===next.id));for(const entry of group?.entries||[next])tried.add(entry.id);skipped.push({id:next.id,name:next.name,error:error.message});}
+    catch(error){if(selectionStopped(error))throw error;const group=libraryGroups(settings.library,settings.selectedId).find(g=>g.entries.some(e=>e.id===next.id));for(const entry of group?.entries||[next])tried.add(entry.id);skipped.push({id:next.id,name:next.name,error:error.message});}
    }
    return {config:settings,rotation:{skipped,allFailed:true},message:skipped.length?'所有候选都未成功，保留当前背景。失败 '+skipped.length+' 项。':rotationBlocked(settings)};
   }
@@ -480,18 +420,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
     const project=await describeProject(pending.project.root);
     if(project.sourceKey!==pending.project.sourceKey)throw Error('壁纸项目已改变，请重新确认');
     await committing(c,req);
-    const previous=settings.selectedId,palette=settings.palette,hadPending=entry.needsRunConfirmation===true;
-    settings.selectedId=entry.id;
-    try{
-     await apply();
-     delete entry.needsRunConfirmation;
-     await saveSelection(entry,{manual:pending.remember!==false});
-    }catch(error){
-     settings.selectedId=previous;settings.palette=palette;
-     if(hadPending)entry.needsRunConfirmation=true;
-     if(error.code!=='CWB_SELECTION_SUPERSEDED')await apply().catch(()=>{});
-     throw error;
-    }
+    await selection.run(tx=>tx.select(entry,{manual:pending.remember!==false,authorize:true}));
     return {config:settings,message:'已确认并应用实时壁纸；后续切换和轮播不再提醒。'};
    }
    if(pending.rendererTargetId!==undefined)requireSelectedWallpaper(pending.rendererTargetId);
@@ -502,8 +431,17 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    const existing=settings.library.find(e=>e.mode===mode&&e.sourceKey===project.sourceKey&&(!engine||(e.engine||'wallpaper-engine')===engine));
    if(existing&&pending.duplicatePolicy!=='use')return duplicate(existing,pending.applyNow,pending.duplicatePolicy);
    const entry=existing||createRealtimeEntry(project,pending.renderer,pending.limits).entry;
-   await committing(c,req);const previous=settings.selectedId,palette=settings.palette,previousLimits=entry.limits,previousEntry=existing?structuredClone(entry):null;if(existing)entry.limits=pending.limits;if(pending.nativeFull){entry.displayTier='full';delete entry.customDisplay;if(mode==='webwallgl'){entry.quality={postProcessing:'high',particles:'high',antiAliasing:'fxaa'};entry.videoTexScale=1;}}if(!existing)settings.library.push(entry);if(pending.applyNow)settings.selectedId=entry.id;
-   try{if(pending.applyNow){await apply();delete entry.needsRunConfirmation;await saveSelection(entry);}else await saveConfig(root,settings)}catch(error){settings.selectedId=previous;settings.palette=palette;if(previousEntry){for(const k of Object.keys(entry))delete entry[k];Object.assign(entry,previousEntry);}else entry.limits=previousLimits;if(!existing)settings.library.splice(settings.library.indexOf(entry),1);if(pending.applyNow&&error.code!=='CWB_SELECTION_SUPERSEDED')await apply();throw error}
+   await committing(c,req);
+   await selection.run(async tx=>{
+    if(existing)entry.limits=pending.limits;
+    if(pending.nativeFull){
+     entry.displayTier='full';delete entry.customDisplay;
+     if(mode==='webwallgl'){entry.quality={postProcessing:'high',particles:'high',antiAliasing:'fxaa'};entry.videoTexScale=1;}
+    }
+    if(!existing)settings.library.push(entry);
+    if(pending.applyNow)await tx.select(entry,{authorize:true});
+    else await tx.save();
+   });
    return {config:settings,message:pending.applyNow?'已保存并应用实时壁纸；后续切换和轮播不再提醒。':'实时壁纸已保存；未启动渲染，当前背景保持不变。'};
   }
   if(req.action==='engine-list'){const {search,result}=await searchEngine(req,c);await commitEngineSearch(search);return result}
@@ -520,31 +458,20 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
   }
   const removeLibraryEntries=async targets=>{
    const ids=new Set(targets.map(e=>e.id));
-   const {library,selectedId,rotation,realtimeFallbackId,palette,wallpaperPreferences,collections}=settings;
-   const wasActive=ids.has(selectedId);
-   if(wallpaperPreferences)settings.wallpaperPreferences=retainedPreferences(settings,ids);
-   if(collections)settings.collections=normalizedCollections(settings,ids);
-   settings.library=library.filter(e=>!ids.has(e.id));
-   if(ids.has(realtimeFallbackId))delete settings.realtimeFallbackId;
-   if(rotation){
-    const kept=(rotation.ids||[]).filter(id=>!ids.has(id));
-    settings.rotation={...rotation,ids:kept};
-    if(rotation.groupId==null&&rotation.ids?.length&&!kept.length)settings.rotation.enabled=false;
-   }
-   let result;
-   try{
-    if(wasActive)result=await applyFallback();
-    else await saveConfig(root,settings,assertCurrent);
-   }catch(error){
-    Object.assign(settings,{library,selectedId,rotation,palette});
-    if(collections)settings.collections=collections;
-    if(wallpaperPreferences)settings.wallpaperPreferences=wallpaperPreferences;
-    if(realtimeFallbackId!==undefined)settings.realtimeFallbackId=realtimeFallbackId;
-    if(wasActive&&error.code!=='CWB_SELECTION_SUPERSEDED'){
-     try{await apply();}catch(restore){error.message+='；旧背景恢复失败：'+restore.message;}
+   const result=await selection.run(async tx=>{
+    const {library,selectedId,rotation,realtimeFallbackId,wallpaperPreferences,collections}=settings;
+    if(wallpaperPreferences)settings.wallpaperPreferences=retainedPreferences(settings,ids);
+    if(collections)settings.collections=normalizedCollections(settings,ids);
+    settings.library=library.filter(e=>!ids.has(e.id));
+    if(ids.has(realtimeFallbackId))delete settings.realtimeFallbackId;
+    if(rotation){
+     const kept=(rotation.ids||[]).filter(id=>!ids.has(id));
+     settings.rotation={...rotation,ids:kept};
+     if(rotation.groupId==null&&rotation.ids?.length&&!kept.length)settings.rotation.enabled=false;
     }
-    throw error;
-   }
+    if(ids.has(selectedId))return tx.fallback();
+    await tx.save();
+   });
    let cleanupFailed=false;
    const files=targets.flatMap(entry=>referenceHolders(entry).flatMap(h=>[h.file,h.sourceFile,h.staticFile]));
    try{await removeManagedFiles(root,settings,files);}catch{cleanupFailed=true;}
@@ -599,7 +526,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    }
    if(!valid.length)throw Error('所选实时壁纸均无法通过校验：'+(skipped[0]?.error||'项目不可用'));
    for(const entry of valid)delete entry.needsRunConfirmation;
-   try{await saveConfig(root,settings);}
+   try{await persist();}
    catch(error){for(const entry of valid)entry.needsRunConfirmation=true;throw error;}
    const authorized=valid.map(e=>e.id);
    return {config:settings,authorized,skipped,message:'已确认 '+authorized.length+' 项实时壁纸的运行授权，可直接参与轮播；'+(skipped.length?'跳过 '+skipped.length+' 项不可用项目；':'')+'当前背景保持不变。'};
@@ -613,7 +540,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
     // GPU high-refresh preferences must not become unsupported media import defaults.
     if(entry.limits.fps<=60&&!wallpaperSettings(settings).localPreferences)settings.playback={maxWidth:entry.limits.maxWidth,fps:entry.limits.fps};
     const hot=entry.mode==='webwallgl'&&previous?.maxWidth===entry.limits.maxWidth&&previous?.maxHeight===entry.limits.maxHeight&&previous?.exactResolution===entry.limits.exactResolution;
-    try{if(!hot||!await services.updateFrameRate?.(entry.limits.fps))await apply();await services.configureMedia?.(currentMedia());await saveConfig(root,settings)}catch(error){entry.limits=previous;entry.displayTier=previousTier;if(previousCustom)entry.customDisplay=previousCustom;settings.playback=oldProfile;let restored=false;if(hot)try{restored=!!await services.updateFrameRate?.(previous.fps);}catch{}try{if(!restored)await apply();await services.configureMedia?.(currentMedia());}catch(restoreError){error.message+='；旧场景恢复失败：'+restoreError.message;}throw error}
+    try{if(!hot||!await services.updateFrameRate?.(entry.limits.fps))await apply();await services.configureMedia?.(currentMedia());await persist()}catch(error){entry.limits=previous;entry.displayTier=previousTier;if(previousCustom)entry.customDisplay=previousCustom;settings.playback=oldProfile;let restored=false;if(hot)try{restored=!!await services.updateFrameRate?.(previous.fps);}catch{}try{if(!restored)await apply();await services.configureMedia?.(currentMedia());}catch(restoreError){error.message+='；旧场景恢复失败：'+restoreError.message;}throw error}
     return {config:settings,message:entry.mode==='webwallgl'?'已更新GPU渲染上限；实际帧率受屏幕刷新、场景与负载限制，不补帧。':'已更新实时输出分辨率与采集帧率；Wallpaper Engine 全局帧率未修改。'};
    }
    const input=path.resolve(root,entry.sourcePath||entry.sourceFile||entry.file);
@@ -622,7 +549,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    if(entry.displayTier!=='static'&&entry.limits?.maxWidth===profile.maxWidth&&(!entry.mime.startsWith('video/')||entry.limits?.fps===profile.fps))return {config:settings,message:'当前已是所选规格，无需重新生成。'};
    const converted=await convertMedia(root,input,entry.sourceMime||entry.mime,entry.id,profile,{...options(c,req),allowDirect:!!entry.sourcePath});
    const previous={...entry},oldProfile=settings.playback;if(!wallpaperSettings(settings).localPreferences)settings.playback=profile;entry.displayTier='custom';delete entry.customDisplay;
-   try{await commitConverted(root,settings,entry,converted,previous,apply,saveConfig)}catch(e){settings.playback=oldProfile;throw e}
+   try{await commitConverted(root,settings,entry,converted,previous,apply,()=>persist())}catch(e){settings.playback=oldProfile;throw e}
    if(previous.customDisplay?.file)await removeManagedFile(root,settings,previous.customDisplay.file).catch(()=>{});
    return {config:settings};
   }
@@ -652,9 +579,8 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    if(resolved?.kind!=='media')await assertPersistentInput(source.input);
    const job=jobs.get(c,req.operationId);if(job)job.item=source.name;const requestedProfile=req.profile?realtimeProfile(req.profile):settings.playback;
    try{contentHash??=await hashMedia(source.input,options(c,req));converted=await convertMedia(root,source.input,source.mime,id,requestedProfile,options(c,req))}catch(e){if(source.temporary)await removeManagedFile(root,settings,source.input);throw e}
-   await committing(c,req,converted);const entry={id,name:source.name,source:source.source,sourcePath:source.input,sourceMime:source.mime,workshopId:source.workshopId,sourceKey:source.sourceKey,...(contentHash?{contentHash}:{})};const previous=settings.selectedId,palette=settings.palette;settings.library.push(entry);if(applyNow)settings.selectedId=id;
-   const refresh=applyNow?apply:async()=>{};
-   try{await commitConverted(root,settings,entry,converted,{...entry},refresh,applyNow?()=>saveSelection(entry):saveConfig)}catch(e){settings.library.pop();settings.selectedId=previous;settings.palette=palette;if(applyNow&&e.code!=='CWB_SELECTION_SUPERSEDED')await apply();throw e}
+   await committing(c,req,converted);const entry={id,name:source.name,source:source.source,sourcePath:source.input,sourceMime:source.mime,workshopId:source.workshopId,sourceKey:source.sourceKey,...(contentHash?{contentHash}:{})};
+   await importConverted(entry,converted,applyNow);
    return {config:settings,message:applyNow?'已导入“我的壁纸”并应用。':'已保存到“我的壁纸”；当前背景保持不变，可稍后从列表选择应用。'};
   }
   if(req.action==='appearance'){
@@ -687,10 +613,11 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
   await populateHashes({...options(c,req),bytes:u.size});
   const existingUpload=duplicateEntry(settings,{contentHash});if(existingUpload){uploads.delete(u.id);await removeManagedFile(root,settings,u.file);return duplicate(existingUpload,req.apply!==false,req.duplicatePolicy);}
   const converted=await convertMedia(root,path.join(root,u.file),u.mime,u.id,req.profile?realtimeProfile(req.profile):settings.playback,{...options(c,req),allowDirect:false});
-  await committing(c,req,converted);const entry={id:u.id,name:u.name,sourceFile:u.file,sourceMime:u.mime,contentHash};const previous=settings.selectedId,palette=settings.palette,applyNow=req.apply!==false;settings.library.push(entry);if(applyNow)settings.selectedId=entry.id;
-  try{await commitConverted(root,settings,entry,converted,{...entry},applyNow?apply:async()=>{},applyNow?()=>saveSelection(entry):saveConfig)}catch(e){settings.library.pop();settings.selectedId=previous;settings.palette=palette;if(applyNow&&e.code!=='CWB_SELECTION_SUPERSEDED')await apply();throw e}uploads.delete(u.id);return {config:settings};
+  await committing(c,req,converted);const entry={id:u.id,name:u.name,sourceFile:u.file,sourceMime:u.mime,contentHash};
+  await importConverted(entry,converted,req.apply!==false);
+  uploads.delete(u.id);return {config:settings};
  };
- const action=async(c,req)=>{
+ const perform=async(c,req)=>{
  if(['update-status','update-check','update-install'].includes(req.action)){
   if(!services.updater)throw Error('版本更新服务尚未就绪。');
   if(req.action==='update-check'){void services.updater.check(req.force===true);return {update:await services.updater.status()};}
@@ -701,6 +628,9 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
    const active=jobs.get(c,req.operationId),result=jobs.cancel(c,req.operationId);
    if(active?.phase!=='committing'){
     catalog.releasePicked(c,req.operationId);
+    for(const [token,pending] of confirmations){
+     if(pending.owner===c&&pending.operationId===req.operationId)confirmations.delete(token);
+    }
     for(const upload of uploads.values())if(upload.owner===c&&(!req.uploadId||upload.id===req.uploadId)&&(!req.operationId||upload.operationId===req.operationId)){await clearUpload(upload);if(active?.phase==='queued')jobs.end(active);}
    }
    if(active&&!active.inFlight&&active.phase!=='queued'&&active.phase!=='committing')jobs.end(active);return result;
@@ -710,7 +640,10 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
   const job=jobs.get(c,req.operationId)||jobs.begin(c,req);let retain=false;
   try{
    job?.controller.signal.throwIfAborted();if(job){job.inFlight=true;if(req.name)job.item=String(req.name).slice(0,120);jobs.report(job,{phase:'准备'});services.setImportPreparing?.(true);}
-   const result=await execute(c,req);if(job?.controller.signal.aborted&&job.phase!=='committing'){for(const pending of [...uploads.values()])if(pending.owner===c&&pending.operationId===job.id)await clearUpload(pending);throw job.controller.signal.reason;}retain=!!(result.confirmation||result.mediaReview||result.relocation)||(req.action==='media-pick'&&(!!result.projectToken||!!result.items?.length))||['import-start','import-chunk'].includes(req.action);return result;
+   const result=await execute(c,req);
+   const pending=result.confirmation&&confirmations.get(result.confirmation.token);
+   if(pending&&job)pending.operationId=job.id;
+   if(job?.controller.signal.aborted&&job.phase!=='committing'){for(const pending of [...uploads.values()])if(pending.owner===c&&pending.operationId===job.id)await clearUpload(pending);throw job.controller.signal.reason;}retain=!!(result.confirmation||result.mediaReview||result.relocation)||(req.action==='media-pick'&&(!!result.projectToken||!!result.items?.length))||['import-start','import-chunk'].includes(req.action);return result;
   }catch(error){
    if(job?.controller.signal.aborted){for(const pending of [...uploads.values()])if(pending.owner===c&&pending.operationId===job.id)await clearUpload(pending);throw job.controller.signal.reason;}
    if(error.code==='IMPORT_SIZE_REVIEW'){retain=true;return {mediaReview:{...error.review,retry:req},message:error.message};}
@@ -733,7 +666,7 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
   return {search,result};
  };
  const commitEngineSearch=async search=>{
-  await saveConfig(root,{...settings,engineSearch:search});
+  await persist({...settings,engineSearch:search});
   settings.engineSearch=search;
  };
  const pickEngineFolder=async()=>{
@@ -741,19 +674,47 @@ export function createActions(root,settings,apply,applyAppearance=apply,services
   const result=await promisify(execFile)(getPowerShell(),['-NoProfile','-STA','-File',fileURLToPath(new URL('../windows/Pick-WallpaperFolder.ps1',import.meta.url)),'-InitialPath',settings.engineSearch?.folder||''],{windowsHide:true,timeout:150000});
   return JSON.parse(result.stdout);
  };
- action.recover=recover;
+ // The host already queues UI mutations. Standalone callers also reserve
+ // selection intent before waiting, so a late completion cannot win.
+ const dispatch=(owner,work,reserve=false)=>{
+  const ticket=reserve?++generation:generation;
+  const result=tail.then(async()=>{
+   active={ticket:reserve||owner===null?ticket:generation,owner};
+   try{assertCurrent();return await work();}
+   finally{active=null;}
+  });
+  tail=result.catch(()=>{});
+  return result;
+ };
+ const action=(c,req)=>{
+  if(['import-cancel','update-status','update-check','update-install'].includes(req.action))return perform(c,req);
+  return dispatch(c,()=>perform(c,req),action.isSelectionIntent(c,req));
+ };
+ action.snapshot=()=>store.snapshot;
+ action.recover=()=>dispatch(null,selection.recover);
  action.searchEngine=searchEngine;
  action.commitEngineSearch=commitEngineSearch;
  action.pickEngineFolder=pickEngineFolder;
  action.beginImport=(c,req)=>{req.operationId??=catalog.operation(c,req.projectToken);return jobs.begin(c,req);};
  action.discardQueuedImport=job=>{
-  if(job?.phase==='queued'&&!job.inFlight)jobs.end(job);
+  if(!job||job.inFlight)return;
+  catalog.releasePicked(job.owner,job.id);
+  for(const [token,pending] of confirmations)if(pending.owner===job.owner&&pending.operationId===job.id)confirmations.delete(token);
+  jobs.end(job);
  };
  action.isRendererConfirmation=(c,req)=>{
   if(req.action!=='wallpaper-engine-confirm'||req.confirmed!==true)return false;
   const pending=confirmations.get(req.confirmationToken);
   return !!pending&&pending.owner===c&&pending.expires>=Date.now()&&(pending.rendererTargetId!==undefined||pending.entryId!==undefined);
  };
- action.disposeOwner=async c=>{catalog.releaseOwner(c);for(const [token,pending]of confirmations)if(pending.owner===c)confirmations.delete(token);for(const job of jobs.ownerJobs(c)){jobs.cancel(c,job.id);jobs.end(job);}for(const u of [...uploads.values()])if(u.owner===c)await clearUpload(u);};
+ action.isSelectionIntent=(c,req)=>{
+  if(['select','rotation-next','display-renderer'].includes(req.action))return true;
+  if(['duplicate-use','media-relocate'].includes(req.action))return req.apply===true;
+  if(['wallpaper-engine','import-end'].includes(req.action))return req.apply!==false;
+  if(req.action!=='wallpaper-engine-confirm'||req.confirmed!==true)return false;
+  const pending=confirmations.get(req.confirmationToken);
+  return !!pending&&pending.owner===c&&pending.expires>=Date.now()&&pending.applyNow===true;
+ };
+ action.disposeOwner=async c=>{if(c&&typeof c==='object')disposed.add(c);catalog.releaseOwner(c);for(const [token,pending]of confirmations)if(pending.owner===c)confirmations.delete(token);for(const job of jobs.ownerJobs(c)){jobs.cancel(c,job.id);jobs.end(job);}for(const u of [...uploads.values()])if(u.owner===c)await clearUpload(u);};
  return action;
 }

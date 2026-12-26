@@ -1,11 +1,13 @@
 // Local, explicit maintenance. Backups contain private paths and media; never publish them.
-import {readFile,writeFile,mkdir,realpath,stat,readdir,copyFile,rename} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,realpath,stat,readdir,copyFile} from 'node:fs/promises';
 import {constants} from 'node:fs';
 import path from 'node:path';
-import {createHash,randomUUID} from 'node:crypto';
+import {createHash} from 'node:crypto';
 import {describeProject} from '../src/realtime-source.mjs';
 import {hashMedia} from '../src/library-preview.mjs';
 import {mediaReferenceFields,libraryReferenceFields} from '../src/storage-paths.mjs';
+import {acquireDataLock} from '../src/data-lock.mjs';
+import {readSettings,settingsStore} from '../src/settings-store.mjs';
 import {validateLibrary,referenceHolders,backupFileLimit} from '../src/library-references.mjs';
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const absolute=p=>{if(!p||!path.isAbsolute(p))throw Error('Provide explicit absolute directories.');return path.resolve(p);};
@@ -66,9 +68,28 @@ async function diagnose(dataRoot){
  return {libraryCount:settings.library.length,selectedId:settings.selectedId,missing};
 }
 async function relocate(dataRoot,id,newRoot){
- dataRoot=await realpath(absolute(dataRoot));try{const runtime=JSON.parse(await readFile(path.join(dataRoot,'runtime-status.json'),'utf8'));if(Date.now()-Date.parse(runtime.updatedAt)<30000&&runtime.phase!=='stopped')throw Error('Stop the wallpaper host before changing references; do not close Codex.');}catch(e){if(e.code!=='ENOENT'&&!(e instanceof SyntaxError))throw e;}
- const {settings}=await configAt(dataRoot),entry=settings.library.find(e=>e.id===id);if(!entry||!['realtime','webwallgl'].includes(entry.mode))throw Error('Select a saved native/WebGL project entry.');
- const project=await describeProject(absolute(newRoot));if(!['scene','web'].includes(project.type)||(entry.mode==='webwallgl'&&project.type!=='scene'))throw Error('Project type does not match this renderer.');
- entry.projectRoot=project.root;entry.sourceKey=project.sourceKey;entry.workshopId=project.workshopId;const file=path.join(dataRoot,'settings.json'),saved=file+'.before-relocate-'+randomUUID();await copyExclusive(file,saved);const temporary=file+'.maintenance-next';await writeFile(temporary,JSON.stringify(settings,null,2),{flag:'wx'});await rename(temporary,file);return {relocated:id,previousSettings:saved};
+ dataRoot=await realpath(absolute(dataRoot));
+ const release=await acquireDataLock(dataRoot,'host',0);
+ try{
+  // Also protect older hosts which predate the lifetime lock.
+  try{
+   const runtime=JSON.parse(await readFile(path.join(dataRoot,'runtime-status.json'),'utf8'));
+   if(runtime.phase!=='stopped'){
+    let alive=false;
+    if(Number.isSafeInteger(runtime.pid)&&runtime.pid>0){
+     try{process.kill(runtime.pid,0);alive=true;}catch(error){if(error.code!=='ESRCH')throw error;}
+    }
+    if(alive||Date.now()-Date.parse(runtime.updatedAt)<30000)throw Error('Stop the wallpaper host before changing references; do not close Codex.');
+   }
+  }catch(error){if(error.code!=='ENOENT')throw error;}
+  const settings=validateLibrary(await readSettings(dataRoot));
+  const entry=settings.library.find(e=>e.id===id);
+  if(!entry||!['realtime','webwallgl'].includes(entry.mode))throw Error('Select a saved native/WebGL project entry.');
+  const project=await describeProject(absolute(newRoot));
+  if(!['scene','web'].includes(project.type)||(entry.mode==='webwallgl'&&project.type!=='scene'))throw Error('Project type does not match this renderer.');
+  Object.assign(entry,{projectRoot:project.root,sourceKey:project.sourceKey,workshopId:project.workshopId});
+  const saved=await settingsStore(dataRoot,settings).commit(settings,{backup:true});
+  return {relocated:id,previousSettings:saved};
+ }finally{await release();}
 }
 try{const [command,source,destination,newRoot]=process.argv.slice(2);let result;if(command==='backup')result=await backup(source,destination);else if(command==='restore')result=await restore(source,destination);else if(command==='diagnose')result=await diagnose(source);else if(command==='relocate')result=await relocate(source,destination,newRoot);else throw Error('Usage: library-maintenance.mjs backup <data-dir> <new-backup-dir> | restore <backup-dir> <empty-data-dir> | diagnose <data-dir> | relocate <offline-data-dir> <entry-id> <new-project-dir>');console.log(JSON.stringify(result,null,2));}catch(error){console.error(error.message);process.exitCode=1;}

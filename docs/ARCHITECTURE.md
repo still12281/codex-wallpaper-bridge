@@ -1,22 +1,45 @@
 # Architecture
 
+The Windows entry verifies the client process, session, loopback listener and browser identity before handing the connection to one Node host. The host manages eligible Codex documents, wallpaper layers, the five-page panel, media activity and recovery. The client owns its conversations, input and navigation.
+
 ```mermaid
 flowchart LR
-  A[Optional local GUI launcher] --> B[Official client and verified loopback CDP]
-  B --> C[Node wallpaper host]
-  C --> D[Native image/video blob layer]
-  C --> E[In-app management panel]
-  E --> F[Local library discovery / selected folder]
-  E --> G[FFmpeg conversion]
-  G --> H[Decode temporary copy]
-  H --> I[Replace one stable playback file]
-  C --> J[Private local data directory]
+  Entry[Windows entry] --> Host[Node host]
+  Host --> Window[Document and panel bindings]
+  Window --> Actions[Wallpaper actions]
+  Actions --> Selection[Selection coordinator]
+  Actions --> Store[Settings store]
+  Selection --> Players[Renderer and first-frame checks]
+  Selection --> Store
+  Store --> JSON[Private settings.json]
+  Store --> Reads[Committed snapshot]
+  Maintenance[Offline relocation] --> Store
+  Cleanup[Managed file cleanup] --> Lock[Data directory write lock]
+  Store --> Lock
 ```
 
-The host injects an isolated shadow-root media layer and controls, then applies scoped surface styles. Media bytes are transferred over local CDP into a blob; no local HTTP media server, CSP bypass, or modified client package is used. Native conversation/input nodes remain owned by the client.
+## Configuration and selection
 
-The UI sends token-bearing actions through a Runtime binding. Searches issue server-side path tokens; imports verify canonical paths. Image/video decoding must succeed before replacing a playback copy. Deletion checks references and only unlinks eligible media files within the data root's `media` or `staging` directory.
+- `settings-store.mjs` binds each loaded working object to the digest of the original file. A successful replacement publishes a deeply frozen snapshot and advances the in-process revision. Existing JSON fields and backup format v1 remain readable. A stale writer receives `CWB_CONFIG_CONFLICT` and must reload before retrying.
+- `data-lock.mjs` uses exclusive OS endpoints keyed by volume and directory identity. The host holds a lifetime lease that excludes offline reference changes. Short write sections serialize configuration replacement and managed file removal. Status timestamps provide diagnostics and a compatibility check for older hosts.
+- `selection-coordinator.mjs` coordinates manual choices, rotation, replacement after deletion, imports, relocation and automatic recovery. Renderer preparation uses the working view. The host checks the current request and the originating connection before commit. An older request yields to a newer choice. On a failed save, the coordinator restores the previous settings and requests a repaint across windows. A failed repaint is reported independently. Hidden windows can rejoin on visibility. Windows share one saved choice and may present frames at different times.
+- Import jobs and picked files belong to a window and operation. Replacing a window's search results leaves its picked files and other windows' results intact. The host validates paths and picked file identities again before adoption. Controls communicate over a token-checked runtime binding.
 
-The current single-video scene extraction path uses vendored container/texture parsers; scripts and renderer effects are not executed. Dependencies are resolved at runtime rather than using a developer's filesystem. The Node host has no production npm dependency installation step.
+## Playback
 
-Data and source are separate. Generated profile, media, settings, status, logs, launcher and icon live in the private data directory. The public host never automatically captures a screenshot. To contribute debugging evidence, produce a synthetic example rather than copying real client state.
+| Source | Execution and delivery |
+| --- | --- |
+| Image or video | Preflight selects direct local playback, copying, remuxing or conversion. Images use a bounded byte transfer. Video can use a file-backed object URL. A new managed copy receives a fresh name before adoption. |
+| WebGL scene | Validated scene resources feed the sandboxed WebWallGL player, including supported project scripts and effects. Readiness, cancellation and renderer identity are checked before accepting the scene. |
+| Browser web wallpaper | An independent Chromium process loads a constrained local project. The source applies script and resource policies and delivers captured frames. |
+| Native compatibility | Wallpaper Engine runs the project. The capture process supplies frames through the JPEG or H.264 path. The host manages source lifetime, pausing and delivery. |
+
+System media and spectrum delivery follow active renderer subscriptions. The panel, native widgets, startup appearance, shell styles and embedded surfaces use the existing document adapters. Project code and web content remain subject to the renderer's own authorization and isolation policies.
+
+## Private data
+
+Generated media, projects, preferences, runtime records, launchers and backups remain separate from distribution sources. Backups include managed assets and keep references to external originals and projects. The manifest bound derives from the saved records and all supported media fields, including custom display variants. Search and request limits do not truncate saved libraries.
+
+Inventory and cleanup share library reference checks. Cleanup retains ambiguous files, checks the current configuration and verifies physical directory and file identity before unlinking. Removing a cache name that shares a hard link does not count as reclaimed bytes. Set `CODEX_WALLPAPER_AUTO_PRUNE=0` in the host environment to suspend creation and automatic eviction of conversion cache entries. Manual cleanup still checks references.
+
+Use synthetic fixtures for regression reports. Local settings, chat content, source paths, media, runtime logs and backup directories are private.

@@ -18,10 +18,10 @@ for(const failure of ['apply','write','replace']){
    paints.push(values(settings));
    if(failure==='apply'&&paints.length===1)throw Error('paint failed');
   });
-  // A directory at the temporary or final path rejects the corresponding fs operation.
+  // The final path must be a regular file before any temporary write.
   const blocked=path.join(root,failure==='write'?'settings.next.json':'settings.json');
   if(failure!=='apply')await mkdir(blocked);
-  await assert.rejects(actions({},change),error=>failure==='apply'?error.message==='paint failed':error.syscall===(failure==='write'?'open':'rename'));
+  await assert.rejects(actions({},change),error=>failure==='apply'?error.message==='paint failed':failure==='write'?error.syscall==='open':error.code==='CWB_INVALID_SETTINGS_FILE');
   if(failure!=='apply')await rename(blocked,path.join(root,'unblocked'));
   const saved=await actions({},rotation);
   const disk=JSON.parse(await readFile(path.join(root,'settings.json'),'utf8'));

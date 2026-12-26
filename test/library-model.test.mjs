@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {libraryGroups,wallpaperRenderKey} from '../src/library-model.mjs';
 import {createActions,normalizeLibrary} from '../src/wallpaper-actions.mjs';
-import {defaultSettings} from '../src/runtime-paths.mjs';
+import {defaultSettings,loadSettings} from '../src/runtime-paths.mjs';
 import {nextRotation} from '../src/appearance-model.mjs';
 import {describeProject} from '../src/realtime-source.mjs';
 
@@ -45,7 +45,7 @@ test('a confirmed renderer is remembered across switches and explicit rotation c
  assert.notEqual(nativeId,'gpu');
  await actions(owner,{action:'select',selectedId:'other'});
 
- const saved=JSON.parse(await readFile(path.join(root,'settings.json'),'utf8'));
+ const saved=await loadSettings(root);
  const savedScene=()=>libraryGroups(saved.library,saved.selectedId).find(group=>group.entries.length===2);
  assert.equal(savedScene().id,nativeId);
  assert.equal(nextRotation(saved).id,nativeId);

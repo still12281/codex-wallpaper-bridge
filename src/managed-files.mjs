@@ -45,17 +45,23 @@ export async function removeUnreferenced(root,settings,folder,candidates){
  const safe=candidates.filter(({name})=>!views.some(view=>view.protects(folder,name)));
  for(const {name,info} of safe)await checkCandidate(path.join(directory,name),info);
  if(!safe.length)return [];
- return withDataLock(root,async()=>{
-  const removed=[];
-  if(disk!==await diskSettings(root)||!sameFile(base,await checkDirectory(root)))return removed;
-  for(const {name,info} of safe){
-   const file=path.join(directory,name);
-   if(!sameFile(parent,await checkDirectory(directory)))break;
-   if(!unchanged(await fs.lstat(file,statOptions),info))break;
-   if(settings&&live!==JSON.stringify(settings.library))break;
-   await fs.unlink(file);
-   removed.push(name);
-  }
-  return removed;
- });
+ const removed=[];
+ // Bound each write section. A changed library or a replacement directory
+ // invalidates the rest of the plan, also between chunks of a large delete.
+ for(let i=0;i<safe.length;i+=16){
+  const complete=await withDataLock(root,async()=>{
+   if(disk!==await diskSettings(root)||!sameFile(base,await checkDirectory(root)))return false;
+   if(settings&&live!==JSON.stringify(settings.library))return false;
+   for(const {name,info} of safe.slice(i,i+16)){
+    const file=path.join(directory,name);
+    if(!sameFile(parent,await checkDirectory(directory)))return false;
+    if(!unchanged(await fs.lstat(file,statOptions),info))return false;
+    await fs.unlink(file);
+    removed.push(name);
+   }
+   return true;
+  });
+  if(!complete)break;
+ }
+ return removed;
 }

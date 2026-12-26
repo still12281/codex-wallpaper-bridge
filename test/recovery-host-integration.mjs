@@ -1,5 +1,5 @@
 // Actual host/queue and isolated browser. Never connects to the user's Codex.
-import {mkdtemp,mkdir,writeFile,readFile} from 'node:fs/promises';import path from 'node:path';import os from 'node:os';import {spawn,execFile} from 'node:child_process';import {promisify} from 'node:util';import {createServer} from 'node:net';import {pathToFileURL} from 'node:url';import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,readFile,rename} from 'node:fs/promises';import path from 'node:path';import os from 'node:os';import {spawn,execFile} from 'node:child_process';import {promisify} from 'node:util';import {createServer} from 'node:net';import {pathToFileURL} from 'node:url';import assert from 'node:assert/strict';
 import {connectCdp} from '../src/cdp-client.mjs';import {defaultSettings,findFFmpeg,getDataRoot} from '../src/runtime-paths.mjs';
 
 const temp=await mkdtemp(path.join(os.tmpdir(),'cwb-recovery-host-')),data=path.join(temp,'data'),project=path.join(temp,'scene');await mkdir(data);await mkdir(path.join(data,'media'));await mkdir(project);
@@ -40,6 +40,20 @@ try{
  await until(async()=>(await state()).every(s=>s.ready));
  for(const page of pages)await page.evaluate('window.__hidden=false;Object.defineProperty(document,"hidden",{configurable:true,get:()=>window.__hidden});true');
  await select('b');await select('gpu');
+ const blocked=path.join(data,'settings.next.json');
+ await mkdir(blocked);
+ const beforeFailure=await current();
+ await fail(detached);
+ // The first failure notification must follow the rollback on both pages.
+ await until(()=>c.evaluate('window.__cwbPanelHost.shadowRoot.getElementById("error-message").textContent.includes("settings.next.json")'));
+ report.afterRejectedRecovery=await state();
+ assert.ok(report.afterRejectedRecovery.every(s=>s.ready&&s.mode==='webwallgl'&&s.id==='gpu'&&s.active==='Generated GPU'));
+ assert.deepEqual(await current(),beforeFailure);
+ await until(async()=>{const s=await runtime();return s.lastSwitch?.rollback&&s.lastSwitch.targets.length===2&&s.lastSwitch.targets.every(t=>t.readyAfterMs!==undefined);});
+ await rename(blocked,path.join(data,'unblocked'));
+ for(const page of pages)await page.evaluate('window.__cwbPanelHost.shadowRoot.getElementById("error-dismiss").click();true');
+ // A fresh selection starts a separate recovery scenario after the cooldown.
+ await pause(5100);
  assert.ok((await state()).every(s=>s.mode==='webwallgl'));
  for(const page of pages)await page.evaluate('window.__hidden=true;true');
  await fail(detached);

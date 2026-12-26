@@ -23,7 +23,7 @@ async function fixture(){
   const entry=settings.library.find(e=>e.id===id);
   if(entry?.file)await resolveAuthorizedMedia(root,settings,entry.file);
   if(state.reject===id)throw Error('decoder rejected '+id);
-  if(state.cancel===id)throw Object.assign(Error('superseded'),{code:'CWB_SELECTION_SUPERSEDED'});
+  if(state.cancel!=null&&state.cancel===id)throw Object.assign(Error('superseded'),{code:'CWB_SELECTION_SUPERSEDED'});
  },undefined,{pickMediaFile:async()=>state.file?{file:state.file}:{cancelled:true}});
  const send=req=>actions(owner,req);
  const pick=async()=> (await send({action:'media-pick'})).projectToken;
@@ -122,7 +122,7 @@ test('relocation checks owner, fingerprint, decoder, cancellation and selection 
  await assert.rejects(f.relocate(true),{code:'CWB_SELECTION_SUPERSEDED'});
  f.state.cancel=null;
  await mkdir(path.join(f.root,'settings.next.json'));
- await assert.rejects(f.relocate(true),/EISDIR|EPERM|EACCES/);
+ await assert.rejects(f.relocate(true),error=>error.code==='CWB_SELECTION_SAVE_FAILED'&&error.cause.syscall==='open');
  assert.deepEqual(f.settings,before);assert.deepEqual(await f.saved(),disk);
 });
 
