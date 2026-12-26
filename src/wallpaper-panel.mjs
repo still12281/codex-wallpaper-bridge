@@ -1,75 +1,23 @@
-export function installPanel(config,token){
- const previous=window.__cwbPanelHost||document.getElementById('codex-wallpaper-controls');
- if(previous?.__cwbToken===token&&previous.__cwbPanelVersion===54){previous.__cwbPlace?.();previous.__cwbRenderConfig?.(config);return;}
- previous?.__cwbDispose?.();previous?.remove();
- const host=document.createElement('div');host.id='codex-wallpaper-controls';host.style.cssText='position:static;display:inline-flex;align-items:center;flex:0 0 auto;margin-inline-end:8px;app-region:no-drag;-webkit-app-region:no-drag';
- host.__cwbToken=token;host.__cwbPanelVersion=54;let features=null,scanShortcut=null,scanToastTimer=null,updateTimer=null;
- window.__cwbPanelHost=host;
- const s=host.attachShadow({mode:'open'});
- const menuButtonStyle=selector=>`
- ${selector}{box-sizing:border-box;display:block;min-height:0;padding:4px 10px;border:1px solid transparent;border-radius:var(--radius-md,8px);background:transparent;box-shadow:none;color:var(--color-text-tertiary,var(--cwb-muted,CanvasText));font:400 var(--text-base,14px)/1 var(--font-sans,system-ui);white-space:nowrap}
- ${selector}:is(:hover,:focus-visible){outline:none;background:color-mix(in srgb,var(--color-text,CanvasText) 5%,transparent);color:var(--color-codex-description,var(--cwb-muted,CanvasText))}`;
- // Share the native menu row's layout instead of covering workspace tabs.
- const anchorSelector='[class*="ApplicationMenuTopBar"] > [role="menubar"]';
- const findMenu=()=>{const native=document.getElementById('application-menu-trigger-file-menu')?.closest('[role="menubar"]');if(native)return native;const matches=document.querySelectorAll(anchorSelector);return matches.length===1?matches[0]:null;};
- let menuAnchor=null,placementQueued=false,disposed=false;
- const place=()=>{if(disposed)return;const candidate=findMenu(),rect=candidate?.getBoundingClientRect();const menu=rect?.width>0&&rect.height>0?candidate:null;menuAnchor=menu;if(menu){host.style.cssText='position:static;display:inline-flex;align-items:center;flex:0 0 auto;margin-inline-end:8px;app-region:no-drag;-webkit-app-region:no-drag';if(host.parentElement!==menu.parentElement||host.previousElementSibling!==menu)menu.after(host);}else{host.style.cssText='position:fixed;display:inline-flex;align-items:center;top:4px;right:clamp(8px,11vw,144px);z-index:2147483000;app-region:no-drag;-webkit-app-region:no-drag';if(host.parentElement!==document.body)document.body.append(host);}host.dataset.cwbPlacement=menu?'menu':'fallback';};
- const queuePlace=()=>{if(placementQueued||disposed)return;placementQueued=true;requestAnimationFrame(()=>{placementQueued=false;place();placeScan();});};
- // Hint popovers and manual wrappers for anchored previews leave the scan
- // control in the menu. Explicit dialogs and native menus still take priority.
- const overlaySelector=':is(dialog,[role="dialog"],[role="alertdialog"],[role="menu"],[popover]):not([popover="hint"],[popover="manual"]:has(> [data-anchor-positioning]):not([aria-modal="true"],[data-state="open"]))';
- const relevant='[class*="ApplicationMenuTopBar"],[role="menubar"],#application-menu-trigger-file-menu,'+overlaySelector;
- const observer=new MutationObserver(changes=>{if(!host.isConnected||(menuAnchor&&!menuAnchor.isConnected)||changes.some(c=>c.type==='attributes'?c.target!==scanEntry&&c.target.matches(overlaySelector):[...c.addedNodes,...c.removedNodes].some(n=>n.nodeType===1&&n!==scanEntry&&(n.matches(relevant)||n.querySelector(relevant)))))queuePlace();});
- const watchToggle=event=>{if(event.target!==scanEntry&&event.target!==scanToast&&event.target.matches?.(overlaySelector))queuePlace();};
- observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','data-state']});
- document.addEventListener('toggle',watchToggle,true);s.addEventListener('toggle',watchToggle,true);window.addEventListener('resize',queuePlace);
- host.__cwbPlace=()=>{place();placeScan();};host.__cwbDispose=()=>{disposed=true;observer.disconnect();document.removeEventListener('toggle',watchToggle,true);s.removeEventListener('toggle',watchToggle,true);window.removeEventListener('resize',queuePlace);if(scanShortcut)window.removeEventListener('keydown',scanShortcut,true);clearTimeout(scanToastTimer);clearTimeout(updateTimer);scanEntry.remove();};
- host.__cwbEntryState=()=>{const button=s.getElementById('toggle'),r=button?.getBoundingClientRect(),style=getComputedStyle(host);return {visible:!!(host.isConnected&&r?.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<innerWidth&&r.top<innerHeight&&style.display!=='none'&&style.visibility!=='hidden'),placement:host.dataset.cwbPlacement};};place();
- s.innerHTML=`<style>:host{font:13px system-ui;color:var(--cwb-ink,#1d1d1f)}button,select,input{font:inherit}dialog::backdrop{background:rgba(0,0,0,.32)}${menuButtonStyle(':host #toggle')}#realtime-notice{white-space:pre-line}#realtime-confirm,#error-dialog,#cwb-choice-dialog{background:var(--cwb-confirm-bg,#ffffff)!important;color:var(--cwb-confirm-ink,#1d1d1f)!important}#realtime-confirm p,#error-dialog p,#cwb-choice-dialog p{opacity:1;color:inherit!important}#error-dialog p{white-space:pre-wrap;overflow-wrap:anywhere}#cwb-update-status{overflow-wrap:anywhere}</style>
- <button id="toggle" aria-label="打开壁纸设置">壁纸</button><dialog aria-labelledby="title"><button id="close" aria-label="关闭"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5"/></svg></button><h2 id="title">壁纸与外观</h2><label id="cwb-library-select-wrap">我的壁纸<select id="library"></select></label><label id="cwb-shade-row"><span class="cwb-row-meta"><span class="cwb-row-title">遮罩浓度</span><span class="cwb-row-desc">压暗壁纸以提升对话文字对比度</span></span><span class="cwb-row-ctrl cwb-slider-wrap"><input id="shade" type="range" min="25" max="85" step="5"><output id="opacity"></output></span></label><label id="cwb-pause-row"><span class="cwb-row-meta"><span class="cwb-row-title">仅聚焦 Codex 时播放动态壁纸</span></span><span class="cwb-row-ctrl"><input id="pause" type="checkbox"></span></label><p id="status" role="status" aria-live="polite">就绪</p><footer><button id="import">导入本地</button><button id="done" hidden>完成</button></footer><input id="file" type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm"></dialog>`;
+import {installPanelEntry} from './panel-entry.mjs';
+
+// The same initializer is used by eager delivery, first use and repair.
+export function panelSource(){
+ return '((config,token)=>('+installPanel.toString()+')(config,token,'+installPanelEntry.toString()+'))';
+}
+
+export function installPanel(config,token,createEntry=installPanelEntry){
+ const previous=window.__cwbPanelHost;
+ const current=previous?.__cwbToken===token&&previous.__cwbEntry&&!previous.__cwbEntry.disposed;
+ if(current&&previous.__cwbPanelVersion===55){previous.__cwbPlace();previous.__cwbRenderConfig(config);return;}
+ const panelEntry=current?previous.__cwbEntry:createEntry(token);
+ const {host,s,scanButton,scanLabel,notifyStatus,placeScan,menuButtonStyle}=panelEntry;
+ let features=null,updateTimer=null;
+ host.__cwbDisposePanel=()=>clearTimeout(updateTimer);
+ const layout=document.createElement('template');layout.innerHTML=`<style>:host{font:13px system-ui;color:var(--cwb-ink,#1d1d1f)}button,select,input{font:inherit}dialog::backdrop{background:rgba(0,0,0,.32)}${menuButtonStyle(':host #toggle')}#realtime-notice{white-space:pre-line}#realtime-confirm,#error-dialog,#cwb-choice-dialog{background:var(--cwb-confirm-bg,#ffffff)!important;color:var(--cwb-confirm-ink,#1d1d1f)!important}#realtime-confirm p,#error-dialog p,#cwb-choice-dialog p{opacity:1;color:inherit!important}#error-dialog p{white-space:pre-wrap;overflow-wrap:anywhere}#cwb-update-status{overflow-wrap:anywhere}</style>
+ <dialog aria-labelledby="title"><button id="close" aria-label="关闭"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5 9.5 9.5M9.5 2.5 2.5 9.5"/></svg></button><h2 id="title">壁纸与外观</h2><label id="cwb-library-select-wrap">我的壁纸<select id="library"></select></label><label id="cwb-shade-row"><span class="cwb-row-meta"><span class="cwb-row-title">遮罩浓度</span><span class="cwb-row-desc">压暗壁纸以提升对话文字对比度</span></span><span class="cwb-row-ctrl cwb-slider-wrap"><input id="shade" type="range" min="25" max="85" step="5"><output id="opacity"></output></span></label><label id="cwb-pause-row"><span class="cwb-row-meta"><span class="cwb-row-title">仅聚焦 Codex 时播放动态壁纸</span></span><span class="cwb-row-ctrl"><input id="pause" type="checkbox"></span></label><p id="status" role="status" aria-live="polite">就绪</p><footer><button id="import">导入本地</button><button id="done" hidden>完成</button></footer><input id="file" type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm"></dialog>`;
+ s.querySelector('style').remove();s.prepend(layout.content.firstElementChild);s.append(layout.content);
  const surfaceRepair=document.createElement('div');surfaceRepair.id='cwb-surface-repair';surfaceRepair.className='cwb-setting-row';
  surfaceRepair.innerHTML='<span class="cwb-row-meta"><span class="cwb-row-title">立即扫描并适配</span><span id="cwb-surface-scan-note" class="cwb-row-desc">检查所有已打开的页面 · 快捷键 Ctrl+Alt+Shift+W</span><span id="cwb-surface-scan-result" class="cwb-row-desc" role="status"></span></span><span class="cwb-row-ctrl"><button id="cwb-surface-scan" type="button" aria-describedby="cwb-surface-scan-note">执行扫描</button></span>';
- const scanEntry=document.createElement('span');scanEntry.id='cwb-quick-scan';
- const scanRoot=scanEntry.attachShadow({mode:'open'});
- scanRoot.innerHTML=`<style>
- :host{display:inline-flex;pointer-events:auto;flex:none;app-region:no-drag;-webkit-app-region:no-drag}
- :host([popover]){position:fixed;inset:44px 12px auto auto;margin:0;padding:4px;border:0;border-radius:var(--radius-lg,12px);background:var(--cwb-raised-background,Canvas);backdrop-filter:var(--cwb-raised-filter);box-shadow:0 3px 14px #0002}
- :host([popover]:not(:popover-open)){display:none}
- :host([data-placement="settings"]){position:absolute;inset:16px 48px auto auto;z-index:1}
- button{min-height:24px;padding:4px 8px;border:0;border-radius:var(--radius-md,8px);background:transparent;color:var(--cwb-ink,var(--color-text,CanvasText));font:400 var(--text-base,14px)/1 var(--font-sans,system-ui);white-space:nowrap;cursor:pointer}
- button:hover{background:var(--color-background-secondary-ghost-hover,color-mix(in srgb,currentColor 6%,transparent))}button:focus-visible{outline:2px solid var(--color-ring,Highlight);outline-offset:-2px}button[aria-disabled=true]{cursor:progress}
- button svg,button span{pointer-events:none}
- .cwb-scan-ico{display:none;flex:none}
- :host([data-placement="panel"]) button{display:inline-flex;align-items:center;gap:5px;min-height:28px;height:28px;padding:0 9px;border-radius:7px;font-size:12px;font-weight:500;color:var(--cwb-muted,CanvasText)}
- :host([data-placement="panel"]) button:hover{background:var(--cwb-seg-bg,rgba(0,0,0,.06));color:var(--cwb-ink,CanvasText)}
- :host([data-placement="panel"]) .cwb-scan-ico{display:inline-block}
- :host([data-placement="panel"][data-compact="true"]) button{padding:0 7px}
- :host([data-placement="panel"][data-compact="true"]) .cwb-scan-label{display:none}
- ${menuButtonStyle(':host([data-placement="menu"]) button')}
- output{position:fixed;inset:auto 16px 20px auto;max-width:min(420px,80vw);margin:0;padding:10px 14px;border:1px solid var(--cwb-border,#8195a480);border-radius:10px;background:var(--cwb-ink,#1d1d1f);color:var(--cwb-surface,#ffffff);font:12px system-ui;box-shadow:0 8px 24px #0004;pointer-events:none}
- </style><button type="button" aria-keyshortcuts="Control+Alt+Shift+W" title="扫描并适配页面背景（Ctrl+Alt+Shift+W）"><svg class="cwb-scan-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/></svg><span class="cwb-scan-label">扫描适配</span></button><output popover="manual" role="status"></output>`;
- const scanButton=scanRoot.querySelector('button'),scanLabel=scanRoot.querySelector('.cwb-scan-label'),scanToast=scanRoot.querySelector('output');
- const notifyStatus=text=>{if(disposed)return;placeScan();if(!scanEntry.isConnected)return;scanToast.textContent=text;scanToast.showPopover();clearTimeout(scanToastTimer);scanToastTimer=setTimeout(()=>scanToast.hidePopover(),6000);};
- function placeScan(){
-  if(disposed)return;
-  const own=[...s.querySelectorAll('dialog:modal')].at(-1);
-  const active='dialog:modal,[role="dialog"]:is([aria-modal="true"],[data-state="open"]):not([data-state="closed"]),[role="alertdialog"]:not([data-state="closed"]),[role="menu"][data-state="open"],:popover-open';
-  const native=[...document.querySelectorAll(active)].filter(e=>e!==scanEntry&&e.matches(overlaySelector)&&e.getClientRects().length>0).at(-1);
-  const overlay=own||native;
-  const parent=overlay===dialog?dialog.querySelector('.cwb-titlebar')||dialog:overlay||s;
-  const mode=native?.classList.contains('settings-dialog')&&!own?'settings':overlay&&overlay!==dialog?'popover':own?'panel':'menu';
-  if(scanEntry.parentNode===parent&&scanEntry.dataset.placement===mode)return;
-  const showStatus=scanToast.matches(':popover-open');
-  if(showStatus)scanToast.hidePopover();
-  if(scanEntry.matches(':popover-open'))scanEntry.hidePopover();
-  scanEntry.dataset.placement=mode;
-  if(mode==='popover')scanEntry.setAttribute('popover','manual');else scanEntry.removeAttribute('popover');
-  if(mode==='menu')s.insertBefore(scanEntry,dialog);
-  else if(mode==='panel'&&parent.contains(repair))repair.before(scanEntry);
-  else parent.append(scanEntry);
-  if(mode==='popover')scanEntry.showPopover();
-  if(showStatus)scanToast.showPopover();
- }
  const playback=document.createElement('div');playback.id='cwb-playback-custom';
  playback.innerHTML=`<div class="cwb-inset-group"><label class="cwb-setting-row"><span class="cwb-row-meta"><span class="cwb-row-title">最大宽度</span></span><span class="cwb-row-ctrl"><select id="resolution"><option value="960">960 · 省电</option><option value="1280">1280 · 均衡</option><option value="1920">1920 · 清晰</option><option value="2560">2560 · 2K</option><option value="3840">3840 · 原画优先</option></select></span></label><label class="cwb-setting-row"><span class="cwb-row-meta"><span class="cwb-row-title">帧率上限</span></span><span class="cwb-row-ctrl"><select id="fps"><option value="12">12 FPS</option><option value="24">24 FPS · 推荐</option><option value="30">30 FPS</option><option value="60">60 FPS</option><option value="120">120 FPS · 仅GPU</option><option value="144">144 FPS · 仅GPU</option></select></span></label><div class="cwb-group-footer"><span class="cwb-row-meta"><span id="cwb-import-profile-note" class="cwb-row-desc"></span></span><button id="apply" type="button">应用播放规格</button></div></div>`;
  const quality=document.createElement('div');quality.id='cwb-playback-options';quality.className='cwb-section-stack';
@@ -204,7 +152,7 @@ export function installPanel(config,token){
    }catch(error){
     next=null;conclusion=error.message===offlineMessage?offlineMessage:'暂时无法确认状态，请稍后重新检查。';
    }
-   if(visible&&current===generation&&!disposed){
+   if(visible&&current===generation&&!panelEntry.disposed){
     report=next;selection=id;summary.textContent=conclusion;refresh.disabled=false;display();
    }
    return conclusion;
@@ -217,7 +165,7 @@ export function installPanel(config,token){
    const action={reload:'wallpaper-repair',repair:'wallpaper-repair',scan:'surface-rescan',audio:'audio-reconnect'}[item.action];
    const result=item.action==='locate'?await features.locateEntry(selectedId):
     await busy(()=>send({action,selectedId,reloadOnly:item.action==='reload'}),'无法完成恢复');
-   if(current!==generation||disposed)return;
+   if(current!==generation||panelEntry.disposed)return;
    if(!result||result.cancelled||result.superseded){
     summary.textContent=result?.cancelled?'已取消，原记录未变。':'操作未完成，请重新检查。';refresh.disabled=false;
    }else await check({...result,selection:selectedId},item);
@@ -283,9 +231,9 @@ export function installPanel(config,token){
    try{
     pending=send({action:'storage-inspect'});
     const {storage}=await pending;
-    if(!disposed&&!details.hidden)renderStorage(storage);
+    if(!panelEntry.disposed&&!details.hidden)renderStorage(storage);
    }catch{
-    if(!disposed&&!details.hidden){
+    if(!panelEntry.disposed&&!details.hidden){
      table.hidden=true;note.textContent='';
      status.textContent='无法读取存储用量，请点击“刷新”重试。';
     }
@@ -359,7 +307,7 @@ export function installPanel(config,token){
    if(r.mediaReview){const review=r.mediaReview;if(!await askChoice('导入前容量检查','当前规格估算可能约 '+review.estimatedMiB+' MiB，播放上限为 '+review.maxMiB+' MiB。\n实际结果可能不同；超过上限会停止并清理，不采用截短视频。\n可返回调整规格，或按原规格尝试。','按原规格尝试','返回调整规格')){await send({action:'import-cancel',uploadId:review.retry.uploadId});return {config,cancelled:true,message:'已取消本次准备，请调整规格后重试；原素材和当前背景保持不变。'};}r=await send({...review.retry,acceptSizeRisk:true});continue;}if(r.duplicate){const info=r.duplicate;if(!await askChoice('壁纸已存在',info.name+'\n已在“我的壁纸”中，无需重复导入。',info.apply?'应用已有壁纸':'保留已有壁纸'))return {config,cancelled:true,message:'已取消重复导入，当前背景保持不变。'};r=await send({action:'duplicate-use',existingId:info.existingId,apply:info.apply});continue;}const info=r.confirmation;if(!await confirmRealtime(info)){await send({action:'import-cancel'});return {config,cancelled:true,message:'已取消实时运行确认；未启动渲染，当前背景保持不变。'};}message('正在启动实时渲染并等待首帧…');r=await send({action:'wallpaper-engine-confirm',confirmationToken:info.token,confirmed:true});}return r;};
  const busy=async(fn,failureTitle='操作失败',cancelable=false)=>{if(processing||livePending)return;const returnFocus=s.activeElement;processing=true;if(cancelable){activeImportId='import-'+crypto.randomUUID();importCancelled=false;cancelImport.hidden=false;cancelImport.disabled=false;}dialog.setAttribute('aria-busy','true');const controls=['library-apply','library-delete','cwb-batch-import','cwb-batch-clear','import','engine','library','shade','pause','resolution','fps','apply','delete','delete-all','delete-target','browse','engine-import','engine-save','engine-library','engine-search','engine-render-mode','engine-kind','engine-scope','engine-folder','choose-folder','engine-scan',...regions.map(([key])=>'sync-'+key),...Array.from(s.querySelectorAll('[data-cwb-control]'),element=>element.id)];for(const id of controls)if($(id))$(id).disabled=true;message('正在处理…');try{let r=await fn();r=await settle(r);if(r.superseded){message('这次切换已被新的选择替代。');return r;}if(r.config)render(r.config);message(r.message||'已热更新并保存，无需重启 Codex。');return r}catch(e){if(cancelable&&activeImportId)await send({action:'import-cancel'}).catch(()=>{});render(config);message(e.message);if(e.code!=='IMPORT_CANCELLED')showError(failureTitle,e.message)}finally{activeImportId=null;cancelImport.hidden=true;if(cancelable)$('file').value='';processing=false;dialog.setAttribute('aria-busy','false');for(const id of controls)if($(id))$(id).disabled=false;if(!config.library.length)for(const id of ['delete','delete-all','apply','library'])$(id).disabled=true;features?.render(config);selection();if(dialog.open&&!s.activeElement&&returnFocus?.isConnected)returnFocus.focus({preventScroll:true})}};
  host.__cwbMediaPanelVisible=()=>{const el=s.getElementById('cwb-media-options');return dialog.open&&!!el&&!el.closest('[hidden]');};
- dialog.addEventListener('close',()=>{clearTimeout(scanToastTimer);scanToast.hidePopover?.();window.__cwbMediaActivity?.report();});
+ dialog.addEventListener('close',()=>{panelEntry.hideToast();window.__cwbMediaActivity?.report();});
  const applyLive=async id=>{
   if(processing)return;const revision=++selectionUiRevision;desiredId=id;window.__cwbDesiredWallpaperId=id;livePending=true;lockSelectionControls();message('正在切换壁纸…');
   try{
@@ -438,10 +386,10 @@ export function installPanel(config,token){
  render(config);
  let scanning=false;
  host.__cwbScanSurfaces=async()=>{
-  if(scanning||disposed)return;
+  if(scanning||panelEntry.disposed)return;
   scanning=true;
   const button=$('cwb-surface-scan'),output=$('cwb-surface-scan-result');
-  const status=text=>{output.textContent=text;if(!disposed)notifyStatus(text);};
+  const status=text=>{output.textContent=text;if(!panelEntry.disposed)notifyStatus(text);};
   button.disabled=true;button.textContent=scanLabel.textContent='正在扫描…';scanButton.setAttribute('aria-disabled','true');
   surfaceRepair.setAttribute('aria-busy','true');status('正在检查已打开的页面…');
   try{const result=await send({action:'surface-rescan'});status(result.message||'扫描完成。');}
@@ -460,19 +408,18 @@ export function installPanel(config,token){
   $('cwb-update-install').hidden=!u.available||installed;$('cwb-update-install').disabled=working;$('cwb-update-check').disabled=working||installed;
   $('cwb-update-install').textContent=u.phase==='downloading'?'正在下载…':u.phase==='installing'?'正在安装…':'一键更新至 v'+u.latestVersion;
   $('toggle').textContent=u.available&&!installed?'壁纸 · 有更新':'壁纸';$('toggle').setAttribute('aria-label',u.available&&!installed?'打开壁纸设置，有新版本可更新':'打开壁纸设置');
-  clearTimeout(updateTimer);if(working&&!disposed)updateTimer=setTimeout(()=>refreshUpdate('update-status'),u.phase==='checking'?700:2000);
+  clearTimeout(updateTimer);if(working&&!panelEntry.disposed)updateTimer=setTimeout(()=>refreshUpdate('update-status'),u.phase==='checking'?700:2000);
  };
  const refreshUpdate=async(action='update-check',force=false)=>{
-  if(disposed||updateBusy)return;updateBusy=true;$('cwb-update-check').disabled=true;
-  try{const r=await send({action,force});if(!disposed)showUpdate(r.update);}
-  catch(error){if(!disposed){$('cwb-update-status').textContent='更新检查失败：'+error.message;$('cwb-update-check').disabled=false;$('cwb-update-install').disabled=false;}}
+  if(panelEntry.disposed||updateBusy)return;updateBusy=true;$('cwb-update-check').disabled=true;
+  try{const r=await send({action,force});if(!panelEntry.disposed)showUpdate(r.update);}
+  catch(error){if(!panelEntry.disposed){$('cwb-update-status').textContent='更新检查失败：'+error.message;$('cwb-update-check').disabled=false;$('cwb-update-install').disabled=false;}}
   finally{updateBusy=false;}
  };
  $('cwb-update-check').onclick=()=>refreshUpdate('update-check',true);
  $('cwb-update-install').onclick=()=>{if(processing||livePending)return;void refreshUpdate('update-install');};
  const openPanel=$('toggle').onclick;$('toggle').onclick=()=>{openPanel();void refreshUpdate();};
  void refreshUpdate();
- scanShortcut=event=>{if(event.code==='KeyW'&&event.ctrlKey&&event.altKey&&event.shiftKey&&!event.metaKey&&!event.repeat&&!event.isComposing){event.preventDefault();event.stopImmediatePropagation();void host.__cwbScanSurfaces();}};
- window.addEventListener('keydown',scanShortcut,true);
  if(!config.library.length)for(const id of ['delete','delete-all','apply','library'])$(id).disabled=true;
+ panelEntry.ready();
 }

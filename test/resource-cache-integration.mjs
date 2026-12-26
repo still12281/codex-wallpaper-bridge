@@ -54,6 +54,10 @@ try{
  assert.equal(await count(),4);assert.equal(await c.evaluate('__cwbSceneResources.stats.hits'),2);
  result.stagedPackageDeliveredOnlyOnCommit=true;
  await reset('()=>new Promise(resolve=>window.__releaseOpen=resolve)');
+ const stagedResult=()=>call('__cwbSceneResources.cached('+JSON.stringify(key)+',4,'+JSON.stringify({stageId:'speculative',details:true})+')');
+ assert.equal(await stagedResult(),'timeout');
+ assert.equal(await count(),4);
+ result.stagingTimeoutDistinguished=true;
  let before=await count(),started=performance.now();
  assert.equal(await call('__cwbSceneResources.cached('+JSON.stringify(key)+',4,'+JSON.stringify(info)+')'),false);
  await fallback('open-fallback');assert(performance.now()-started<1500);await until(async()=>await count()===before+1);

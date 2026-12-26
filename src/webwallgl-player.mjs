@@ -1,3 +1,4 @@
+import {deliverStartupStill} from './startup-still.mjs';
 import {wallpaperRenderKey} from './library-model.mjs';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
@@ -137,7 +138,7 @@ export function summarizeFrameNavigationFailure({dom,frameTree,targetInfos,candi
  return {reason:'wallpaper-frame-not-navigated',readyState:dom?.ready||null,layerFound:!!dom?.layer,framePresent:!!dom?.framePresent,frameMatchesCandidate:!!dom?.frameMatchesCandidate,frameTreeChildCount:countFrames(frameTree),frameTreeMatches:countMatchedFrames(frameTree),iframeTargetCount:iframeTargets.length,iframeTargetMatches:iframeTargets.filter(t=>t.url===candidateUrl).length};
 }
 
-export async function mountWebWallGL(c,entry,{dataRoot,config,probe=false,isCurrent=()=>true,selectionStamp,reconnect=false,reuse=null}){
+export async function mountWebWallGL(c,entry,{dataRoot,config,probe=false,isCurrent=()=>true,selectionStamp,reconnect=false,reuse=null,still=null,initial=false,allowStill=false}){
  const started=performance.now(),startup={stages:{},resources:{requests:0,cacheHits:0,queueMs:0,transferMs:0}};
  const mark=stage=>{startup.stages[stage]=performance.now()-started;};
  let adopted=false;const assertCurrent=()=>{if(!adopted&&!isCurrent())throw Object.assign(Error('已跳过先前的选择'),{code:'CWB_SELECTION_SUPERSEDED'});};assertCurrent();
@@ -155,17 +156,25 @@ export async function mountWebWallGL(c,entry,{dataRoot,config,probe=false,isCurr
  if(reader.project.type==='web')throw Error('当前沙箱资源通道尚未通过网页脚本验收，请选择原生实时模式');
  const enginePath=process.env.CODEX_WALLPAPER_WEBWALLGL||path.join(dataRoot,'engines','webwallgl-3.0.0','webwallgl.global.min.js');
  const engineRead=()=>readFile(enginePath,'utf8').catch(()=>{throw Error('WebWallGL 未准备，请先运行 npm run prepare:webwallgl');});
- let engine,dshSource,pack;
- if(!reuse){
-  [engine,dshSource,pack]=await Promise.all([
-   engineRead(),readFile(new URL('../vendor/dsh-wallpaper/renderer.js',import.meta.url),'utf8'),
-   firstScenePackage(reader).catch(()=>null)
-  ]);mark('sourcePrepared');
- }
+ // Only the first main-window mount opts into the large-file strategy.
+ // File transfers still pass through the project capability and stamp checks.
+ const strategy=initial?process.env.CODEX_WALLPAPER_STARTUP_PREFETCH:'legacy';
+ const early=initial&&strategy!=='0'&&strategy!=='legacy';
+ const sources=!reuse&&Promise.all([
+  engineRead(),readFile(new URL('../vendor/dsh-wallpaper/renderer.js',import.meta.url),'utf8')
+ ]).then(([engine,dshSource])=>{mark('sourcePrepared');return {engine,dshSource};},error=>({error}));
+ const pack=!reuse&&(strategy!=='0'||initial&&allowStill)?await firstScenePackage(reader).catch(()=>null):null;
+ const loadSources=async()=>{
+  const value=await sources;
+  if(value.error)throw value.error;
+  return value;
+ };
+ let loaded;
+ if(!reuse&&!early)loaded=await loadSources();
  const id=reuse?.id||'cwb-webgl-'+randomUUID(),binding=reuse?.binding||'cwbAsset'+randomUUID().replaceAll('-',''),controlToken=reuse?.controlToken||randomUUID();
  assertCurrent();
- const candidate=reuse||await c.evaluate('window.__cwbInstallWallpaperPointer='+installWallpaperPointer.toString()+';('+installSceneResourceCache.toString()+')();('+createCandidate.toString()+')('+JSON.stringify(id)+','+JSON.stringify(entry.limits||{})+')');
- let contextId,sessionId,closed=false,listener,transferQueue=Promise.resolve(),readyNotice=false,readyWaiter;const pending=new Set();
+ const createLayer=()=>c.evaluate('window.__cwbInstallWallpaperPointer='+installWallpaperPointer.toString()+';('+installSceneResourceCache.toString()+')();('+createCandidate.toString()+')('+JSON.stringify(id)+','+JSON.stringify(entry.limits||{})+')');
+ let candidate=reuse,contextId,sessionId,closed=false,listener,transferQueue=Promise.resolve(),readyNotice=false,readyWaiter;const pending=new Set();
  const noticeReady=()=>{readyNotice=true;readyWaiter?.();};
  const waitForReady=async()=>{if(readyNotice){readyNotice=false;return;}await new Promise(resolve=>{const done=()=>{clearTimeout(timer);readyWaiter=null;readyNotice=false;resolve();},timer=setTimeout(done,200);readyWaiter=done;});};
  const evaluate=expression=>c.evaluate(expression,contextId,sessionId);
@@ -175,31 +184,45 @@ export async function mountWebWallGL(c,entry,{dataRoot,config,probe=false,isCurr
   const transport=await transferSceneResource(c,reader,name,metadata,{handle,key,isCurrent:()=>!closed&&(adopted||isCurrent())});
   if(transport==='cdp-base64')setImmediate(()=>global.gc?.());
   startup.resources.transferMs+=performance.now()-start;
+  return transport;
  };
- // Overlap one bounded, validated package read with frame navigation and
- // engine compilation. A cache miss starts the usual local-file path early.
  const stageId=binding+'-pkg';
  const discardStage=()=>c.evaluate('window.__cwbSceneResources?.abort('+JSON.stringify(stageId)+');true').catch(()=>{});
  let staged;
- if(pack){
+ const direct=early&&pack?.metadata.size>=16*1024*1024;
+ const stagePackage=async()=>{
   const {name,metadata}=pack,key=resourceKey(reader,name,metadata);
-  staged=cacheCall('cached',[key,metadata.size,{stageId}]).then(async hit=>{
-   assertCurrent();
-   if(!hit&&!closed)await transfer(name,metadata,stageId,key);
-   mark('packagePrepared');
-   return {hit};
-  }).catch(async error=>{
-   await discardStage();
-   return {error};
+  mark('packageStarted');
+  const result=direct?'direct':await cacheCall('cached',[key,metadata.size,{stageId,details:true}]);
+  const hit=result===true;
+  startup.resources.packageCache=hit?'hit':result||'miss';
+  assertCurrent();
+  if(!hit&&!closed)startup.resources.packageTransport=await transfer(name,metadata,stageId,key);
+  mark('packagePrepared');
+  return {hit};
+ };
+ const startStage=()=>{
+  if(pack&&strategy!=='0')staged=stagePackage().catch(async error=>{
+   await discardStage();return {error};
   });
- }
- const cleanup=async()=>{if(closed)return;closed=true;if(listener)c.ws.removeEventListener('message',listener);if(reuse&&!adopted){if(sessionId)await c.call('Target.detachFromTarget',{sessionId},undefined,1000).catch(()=>{});return;}for(const requestId of pending)await c.evaluate('window.__cwbSceneResources?.abort('+JSON.stringify(binding+'-'+requestId)+');true').catch(()=>{});const connected=await c.evaluate('!!document.querySelector('+JSON.stringify('[data-cwb-renderer-id="'+id+'"]')+')').catch(()=>false);if(connected)await c.call('Runtime.evaluate',{expression:'globalThis.__cwbWebGL?.dispose();true',contextId,returnByValue:true},sessionId,1000).catch(()=>{});if(sessionId)await c.call('Target.detachFromTarget',{sessionId},undefined,1000).catch(()=>{});await c.evaluate('(()=>{const s=window.__codexWallpaperBridge;if(s?.rendererId==='+JSON.stringify(id)+'){s.dispose?.();delete window.__codexWallpaperBridge}const layer=document.querySelector('+JSON.stringify('[data-cwb-renderer-id="'+id+'"]')+');layer?.__cwbCandidateDispose?.();layer?.remove();URL.revokeObjectURL('+JSON.stringify(candidate.url)+');return true})()').catch(()=>{});};
+ };
+ const cleanup=async()=>{if(closed)return;closed=true;if(listener)c.ws.removeEventListener('message',listener);if(!candidate)return;if(reuse&&!adopted){if(sessionId)await c.call('Target.detachFromTarget',{sessionId},undefined,1000).catch(()=>{});return;}for(const requestId of pending)await c.evaluate('window.__cwbSceneResources?.abort('+JSON.stringify(binding+'-'+requestId)+');true').catch(()=>{});const connected=await c.evaluate('!!document.querySelector('+JSON.stringify('[data-cwb-renderer-id="'+id+'"]')+')').catch(()=>false);if(connected)await c.call('Runtime.evaluate',{expression:'globalThis.__cwbWebGL?.dispose();true',contextId,returnByValue:true},sessionId,1000).catch(()=>{});if(sessionId)await c.call('Target.detachFromTarget',{sessionId},undefined,1000).catch(()=>{});await c.evaluate('(()=>{const s=window.__codexWallpaperBridge;if(s?.rendererId==='+JSON.stringify(id)+'){s.dispose?.();delete window.__codexWallpaperBridge}const layer=document.querySelector('+JSON.stringify('[data-cwb-renderer-id="'+id+'"]')+');layer?.__cwbCandidateDispose?.();layer?.remove();URL.revokeObjectURL('+JSON.stringify(candidate.url)+');return true})()').catch(()=>{});};
  try{
+  if(!reuse)candidate=await createLayer();
+  startStage();
+  if(initial&&allowStill&&pack){
+   void deliverStartupStill(c,{prepared:still,reader,pack,config,selectionStamp,entryId:entry.id,
+    isCurrent:()=>!closed&&!adopted&&isCurrent()}).catch(()=>{});
+  }
   let frame;
-  for(let i=0;i<(reuse?1:40);i++){
+  // A freshly attached frame often commits within the first display
+  // interval. Split just the first wait, keeping the full navigation budget.
+  const quickProbe=early&&!reuse;
+  for(let i=0;i<(reuse?1:quickProbe?41:40);i++){
    const tree=await c.call('Page.getFrameTree');const find=node=>node.frame.url===candidate.url?node.frame:(node.childFrames||[]).map(find).find(Boolean);frame=find(tree.frameTree);
    if(!frame){const {targetInfos}=await c.call('Target.getTargets');const child=targetInfos.find(t=>t.type==='iframe'&&t.url===candidate.url);if(child){({sessionId}=await c.call('Target.attachToTarget',{targetId:child.targetId,flatten:true}));frame=(await c.call('Page.getFrameTree',{},sessionId)).frameTree.frame;}}
-   if(frame)break;await sleep(100);
+   if(frame)break;
+   await sleep(quickProbe&&i<2?(i===0?16:84):100);
   }
   if(!frame){const tree=await c.call('Page.getFrameTree'),inventory=(await c.call('Target.getTargets')).targetInfos,dom=await c.evaluate('(()=>{const layer=document.getElementById('+JSON.stringify(id)+');const frame=layer?.shadowRoot?.querySelector("iframe");return {ready:document.readyState,layer:!!layer,framePresent:!!frame,frameMatchesCandidate:frame?.src==='+JSON.stringify(candidate.url)+'};})()');throw Error('壁纸沙箱 iframe 未导航：'+JSON.stringify(summarizeFrameNavigationFailure({dom,frameTree:tree.frameTree,targetInfos:inventory,candidateUrl:candidate.url})));}
   mark('frameReady');({executionContextId:contextId}=await c.call('Page.createIsolatedWorld',{frameId:frame.id,worldName:id},sessionId));
@@ -216,7 +239,7 @@ export async function mountWebWallGL(c,entry,{dataRoot,config,probe=false,isCurr
      if(!prepared.error){
       if(metadata.etag!==pack.metadata.etag||(await reader.metadata(request.name))?.etag!==metadata.etag)throw Error('壁纸资源在加载时改变，请重试');
       if(closed)return;assertCurrent();
-      await cacheCall('complete',[stageId,info]);staged=null;
+      await cacheCall('complete',[stageId,{...info,skipWrite:direct}]);staged=null;
       startup.resources.preparedPackage=true;
       if(prepared.hit)startup.resources.cacheHits++;
       return;
@@ -230,7 +253,7 @@ export async function mountWebWallGL(c,entry,{dataRoot,config,probe=false,isCurr
   listener=event=>{let msg;try{msg=JSON.parse(event.data);}catch{return;}if(msg.method!=='Runtime.bindingCalled'||msg.params.name!==binding||msg.sessionId!==sessionId||msg.params.executionContextId!==contextId)return;
    let request;try{request=JSON.parse(msg.params.payload);}catch{return;}handleRequest(request);
   };c.ws.addEventListener('message',listener);
-  if(!reuse){const runtimeSource=codexRuntimeSource(engine);await evaluate(runtimeSource.source+'\n;globalThis.__cwbFrameFreeze='+installFrameFreeze.toString()+';('+initializeRenderer.toString()+')('+JSON.stringify(reader.project)+','+JSON.stringify({fps:entry.limits?.fps||24,maxWidth:entry.limits?.maxWidth||1280,renderDpr:entry.limits?.exactResolution?2:undefined,fontBuffers:runtimeSource.fontBuffers,nativeAudio:runtimeSource.nativeAudio,frameReady:runtimeSource.frameReady,fontAdapterExpected:engine.includes('new FontFace('),scripts:entry.scripts===true,quality:entry.quality,properties,videoTexScale:entry.videoTexScale,audioResponse:config.systemMedia?.audio===true,key:entry.workshopId||entry.id,controlToken})+','+JSON.stringify(binding)+','+JSON.stringify(dshSource)+')');mark('engineInitialized');}
+  if(!reuse){const {engine,dshSource}=loaded||await loadSources();assertCurrent();const runtimeSource=codexRuntimeSource(engine);await evaluate(runtimeSource.source+'\n;globalThis.__cwbFrameFreeze='+installFrameFreeze.toString()+';('+initializeRenderer.toString()+')('+JSON.stringify(reader.project)+','+JSON.stringify({fps:entry.limits?.fps||24,maxWidth:entry.limits?.maxWidth||1280,renderDpr:entry.limits?.exactResolution?2:undefined,fontBuffers:runtimeSource.fontBuffers,nativeAudio:runtimeSource.nativeAudio,frameReady:runtimeSource.frameReady,fontAdapterExpected:engine.includes('new FontFace('),scripts:entry.scripts===true,quality:entry.quality,properties,videoTexScale:entry.videoTexScale,audioResponse:config.systemMedia?.audio===true,key:entry.workshopId||entry.id,controlToken})+','+JSON.stringify(binding)+','+JSON.stringify(dshSource)+')');mark('engineInitialized');}
   const end=Date.now()+90000;let sample;
   do{assertCurrent();sample=await evaluate('globalThis.__cwbWebGL?.sample()');if(sample?.error)throw Error(sample.error);if(sample?.ready&&sample.width>0)break;if(!reuse)await waitForReady();}while(Date.now()<end&&!reuse);
   if(!sample?.ready||!sample.width)throw Error('WebWallGL 等待首帧超时');

@@ -84,8 +84,8 @@
     },
     {
       "path": "docs/ARCHITECTURE.md",
-      "utf8Bytes": 6222,
-      "sha256": "dbfd42787da2ff844f5bbdeb5ab6488056a945e200317ec32049f79f095af82e"
+      "utf8Bytes": 8533,
+      "sha256": "90d0eba0bdbec8e464206c1780c39929a2095a6121c29bedf53791ba9230f537"
     },
     {
       "path": "docs/BROWSER-WEB-20261027.zh-CN.md",
@@ -497,6 +497,16 @@
       "sha256": "6e46b6d9fbdbd163837208d0ad8dbfcdba3a29f2b245f711c28b9fe9ffd60177"
     },
     {
+      "path": "src/panel-delivery.mjs",
+      "utf8Bytes": 2180,
+      "sha256": "13c9a9b6897ce25d4b50240da43ae870b8781f6af4e024f8d0446c539a669923"
+    },
+    {
+      "path": "src/panel-entry.mjs",
+      "utf8Bytes": 11243,
+      "sha256": "ca4a6ff820184531b8db7a8d98aaf8dc0826fbb3de0b288ab1fd670ae05b6699"
+    },
+    {
       "path": "src/panel-window.mjs",
       "utf8Bytes": 50494,
       "sha256": "f56ea10433fa07f560fd07c04bf14da87c75fcda84c95d1bd17a7dc41ee25b58"
@@ -538,8 +548,8 @@
     },
     {
       "path": "src/scene-resource-cache.mjs",
-      "utf8Bytes": 7704,
-      "sha256": "232fd32f295a94ca6e58d61b998bf0362b5a9a1d445f5ec041e44705116a1e68"
+      "utf8Bytes": 7835,
+      "sha256": "d639f9c47498d39951506a0621d3cfe31fc2ec6c144c48f041b9552034ec1acf"
     },
     {
       "path": "src/scene-resource-transfer.mjs",
@@ -558,8 +568,18 @@
     },
     {
       "path": "src/startup-appearance.mjs",
-      "utf8Bytes": 3675,
-      "sha256": "b4626b1aa5085aa9f95d92ea08de04de9f161cb43fb08e5e424935cdd11d3c2d"
+      "utf8Bytes": 3734,
+      "sha256": "b767f59b66896fff848a212a96f648f7bab479cfe4b79ea1f68591fad9cf05d5"
+    },
+    {
+      "path": "src/startup-metrics.mjs",
+      "utf8Bytes": 2977,
+      "sha256": "f18e2b379df9b19c66da117103e6123239be97b4c28922ddeb7b20bad5b9d6c7"
+    },
+    {
+      "path": "src/startup-still.mjs",
+      "utf8Bytes": 8394,
+      "sha256": "d439f498ab51b80543e50df8cb4b2ec568d26cd5dafe75f954ac93efad748b22"
     },
     {
       "path": "src/storage-inventory.mjs",
@@ -583,8 +603,8 @@
     },
     {
       "path": "src/video-cdp-host.mjs",
-      "utf8Bytes": 75163,
-      "sha256": "1aa7348c85c6b235750ad715dbbae7eed348803e0263b740ba6ba332769067e1"
+      "utf8Bytes": 76545,
+      "sha256": "c422395288c1a90781fc9402ece4649603c8fd98738b9ee7aa25c15a0ec43a09"
     },
     {
       "path": "src/wallpaper-actions.mjs",
@@ -598,8 +618,8 @@
     },
     {
       "path": "src/wallpaper-panel.mjs",
-      "utf8Bytes": 67755,
-      "sha256": "ac66085db5fbc2ef44ba1055b11ec5cb83131917acfa6d6742a20b0e0a7e19f8"
+      "utf8Bytes": 59337,
+      "sha256": "a199275bd907816a10785bd50d9d5d8ff2b30b451dcdc16a065a759973acea7b"
     },
     {
       "path": "src/wallpaper-pointer.mjs",
@@ -628,8 +648,8 @@
     },
     {
       "path": "src/webwallgl-player.mjs",
-      "utf8Bytes": 31770,
-      "sha256": "e24c26a0b2e27c8308e5fca3efa7f93a022aa6ba111d7d51861317d87207732b"
+      "utf8Bytes": 33208,
+      "sha256": "673b7f9263297add346d68cfcf6bc6dfd8923bf8c00c972e1742d5b57d4ce8a2"
     },
     {
       "path": "src/webwallgl-runtime.mjs",
@@ -638,8 +658,8 @@
     },
     {
       "path": "src/webwallgl-source.mjs",
-      "utf8Bytes": 2763,
-      "sha256": "332e26a4a13bfaec8096f15d772e1fc84174e0b2fa717b9a3cf8649272a8d532"
+      "utf8Bytes": 2810,
+      "sha256": "7c7b9a30ff49c1cbfa1de389728188eec966b923aa3f0a2ca1ec31e16f915c9e"
     },
     {
       "path": "src/window-fallback.mjs",
@@ -648,8 +668,8 @@
     },
     {
       "path": "src/window-session.mjs",
-      "utf8Bytes": 2096,
-      "sha256": "f6e398dff34ddc82a310c0c2ed95660edd39cc2cc65a1ff207a516ced3e473f7"
+      "utf8Bytes": 2160,
+      "sha256": "8da473667747a6b18409dd50aa6b1e4584f1a8cf70b54cb8a9055979b1f1d280"
     },
     {
       "path": "test/activate-client.test.mjs",
@@ -683,8 +703,8 @@
     },
     {
       "path": "test/batch-panel-integration.mjs",
-      "utf8Bytes": 25748,
-      "sha256": "b07e1fca0b843026e9d321fd5d1a286d404314026abdc958a4b7ff27fc211e06"
+      "utf8Bytes": 25737,
+      "sha256": "06a62d1658f59b6cd1cd53909c30d654dfa1d1fad73c55217ab55e8de17c1b39"
     },
     {
       "path": "test/bridge-update-runner.ps1",
@@ -739,7 +759,7 @@
     {
       "path": "test/collections-panel-integration.mjs",
       "utf8Bytes": 10924,
-      "sha256": "856b6b93abe732916e50999b035f75bf2f998f47c51aac03b2bdd66bfe9685bd"
+      "sha256": "bafce657427b181047a7a782178ddc3533df05cb6ba8863e88677e361b3e02c1"
     },
     {
       "path": "test/core.test.mjs",
@@ -805,6 +825,11 @@
       "path": "test/fixtures/socket-inheritance.cs",
       "utf8Bytes": 3520,
       "sha256": "0b6d2d506c8d4de900013d722c85b25e4c2d4cc9d1a7d0578e810b210b68403b"
+    },
+    {
+      "path": "test/fixtures/startup-scene.mjs",
+      "utf8Bytes": 1652,
+      "sha256": "a732cd72ec55242b48720a4fa412cd1c787bff049824ea59576dedca5ef03544"
     },
     {
       "path": "test/foreground-interaction.mjs",
@@ -923,13 +948,13 @@
     },
     {
       "path": "test/panel-controls-integration.mjs",
-      "utf8Bytes": 61161,
-      "sha256": "3d53b9700b149b418d45b10dfbb97c98f844f6b4a5abff691c767f3c0beba3b4"
+      "utf8Bytes": 61150,
+      "sha256": "d9d8de8ba3862779ed0ceb594487a6de087f522c34171cf594eabe6ef69093ec"
     },
     {
       "path": "test/panel-entry-integration.mjs",
-      "utf8Bytes": 9486,
-      "sha256": "a77d92b16b55e5d48f781b89368c627d5bbb1704bf0006b7374afc2eea51b166"
+      "utf8Bytes": 9475,
+      "sha256": "10ae69cc6fb41055ebdc5b3adef32d0c359c95d024cf26482d0591b0ca9d6297"
     },
     {
       "path": "test/performance-reuse.test.mjs",
@@ -993,8 +1018,8 @@
     },
     {
       "path": "test/resource-cache-integration.mjs",
-      "utf8Bytes": 9269,
-      "sha256": "39bf9dca827e27f7e2e9bb28053662adfa5af673582d769df86ca7c9bb45e570"
+      "utf8Bytes": 9534,
+      "sha256": "9579160dd4fa89af57aefc23734e45834252e79168333ae60cf46e31cb7784aa"
     },
     {
       "path": "test/root-revalidation.ps1",
@@ -1008,8 +1033,8 @@
     },
     {
       "path": "test/run-regression.mjs",
-      "utf8Bytes": 4284,
-      "sha256": "d0770eee7ba81e8c32d6f9f509d92e34f58decfd83e98fb9400ef50c8f36c16b"
+      "utf8Bytes": 4305,
+      "sha256": "8d26b08abd4d5a446c50509dd9ebbf5c63d8206dcf6bebc3a9c0f63ae2f0bafd"
     },
     {
       "path": "test/runtime-status-integration.mjs",
@@ -1030,6 +1055,16 @@
       "path": "test/settings-transactions.test.mjs",
       "utf8Bytes": 8973,
       "sha256": "9d6cce98fa0e4dcc393c07b8c27b069144efbda1474fa53f9d5c9157ebc65aee"
+    },
+    {
+      "path": "test/startup-experience-integration.mjs",
+      "utf8Bytes": 6950,
+      "sha256": "49aefd793b3d793a2f4b7c985cf1b033878a3ea8ccec4f90225f56118fcf9716"
+    },
+    {
+      "path": "test/startup-experience.test.mjs",
+      "utf8Bytes": 3247,
+      "sha256": "0009b81a100e385e1d8f1ebe1fb837ba7a13464b6c5a80bdf0c1cf8da42bfda9"
     },
     {
       "path": "test/startup-health.ps1",

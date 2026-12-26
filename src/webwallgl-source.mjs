@@ -1,6 +1,8 @@
 import {readFile,realpath,stat} from 'node:fs/promises';
 import path from 'node:path';
 
+export const resourceVersion=info=>'"'+info.size.toString(16)+'-'+info.mtimeMs.toString(16)+'-'+info.ctimeMs.toString(16)+'"';
+
 // Mirror the engine's entry order. Loose projects must still request their
 // own files on demand, and speculative I/O must not consume the project budget.
 export async function firstScenePackage(reader){
@@ -25,7 +27,7 @@ export async function createProjectReader(projectRoot){
  const read=async name=>{const asset=await resolve(name);if(!asset)return null;charge(asset);return readFile(asset.file);};
  // Host-only capability: the sandbox still receives bytes, never this path or a File.
  const localFile=async name=>{const asset=await resolve(name);if(!asset)return null;charge(asset);return {path:asset.file,size:asset.info.size,modified:asset.info.mtimeMs};};
- const metadata=async name=>{const asset=await resolve(name);return asset?{size:asset.info.size,etag:'"'+asset.info.size.toString(16)+'-'+asset.info.mtimeMs.toString(16)+'-'+asset.info.ctimeMs.toString(16)+'"'}:null;};
+ const metadata=async name=>{const asset=await resolve(name);return asset?{size:asset.info.size,etag:resourceVersion(asset.info)}:null;};
  const metadataPath=await realpath(path.join(root,'project.json')),relative=path.relative(root,metadataPath);if(relative.startsWith('..')||path.isAbsolute(relative)||(await stat(metadataPath)).size>1024*1024)throw Error('壁纸元数据路径或大小无效');
  const project=JSON.parse(await read('project.json'));if(!['scene','web'].includes(String(project.type).toLowerCase()))throw Error('WebWallGL 仅支持场景与网页项目');
  return {root,project,read,metadata,localFile,get bytes(){return transferred}};

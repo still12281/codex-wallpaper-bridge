@@ -32,6 +32,25 @@ flowchart LR
 - `window-fallback.mjs` handles an error reported by an already mounted WebGL player in a detached window when the main window still has the selected scene running. The affected window tries up to three eligible images or videos in recovery order, then the native background. The panel identifies the temporary background and the reason. The saved choice remains visible and unchanged. A visible window retries its selected scene once after 15 seconds. The panel's recovery action is also available.
 - During temporary playback, the target's `wallpaperId` describes the displayed background and `localFallback.selectedId` holds the shared selection. Primary renderer failures and shared capture failures use the common recovery transaction. Set `CODEX_WALLPAPER_LOCAL_FALLBACK=0` to apply that policy to all windows. Both switches are read from the host environment.
 
+## First display
+
+The main document reports four independent times in `runtime-status.json` under `startup.experience`, in milliseconds from `startup.startedAt`. An unobserved milestone stays null. The browser probes run only during startup and collect no text or input events.
+
+- `interactiveMs` records an editable, visible composer whose center passes a hit test. It measures availability of the control, not keystroke latency.
+- `stillVisibleMs` requires a decoded startup image covering the visible viewport across two animation callbacks. This layer never installs a player or signals wallpaper readiness.
+- `dynamicFrameMs` records the first confirmed live frame for the original selection on a visible main target. A reused scene is identified separately. The launcher still uses the existing main-frame identity and readiness checks.
+- `panelUsableMs` requires the full panel, a working reply binding and a visible control or open dialog. The lightweight menu alone does not qualify.
+
+For the initial WebGL scene, the host can prepare a temporary background while waiting for the app document. It accepts a centered full-size first image from the same validated package and uses a bounded, embedded RGB PNG mip. It reads only the package directory, the required descriptions and the image texture. It runs no project code for this step. Unrecognized layouts retain the startup palette. A selection change, failed mount or the normal shell handoff releases the temporary image.
+
+The first main scene overlaps engine loading with iframe creation. Packages from 16 through 64 MiB use the browser's local-file path without an initial Cache API lookup or write. Smaller packages keep the bounded cache lookup. Staged bytes are checked against the actual resource request before delivery. The menu and scan shortcut can request the full panel before the scene is ready. Idle loading and first use share one request per document and keep the original button.
+
+| Host environment variable | Behavior |
+| --- | --- |
+| `CODEX_WALLPAPER_STARTUP_STILL=0` | Use the startup palette alone. |
+| `CODEX_WALLPAPER_STARTUP_PREFETCH=0` | Read the initial package on demand. Use `legacy` for cache-first staging at all eligible sizes. |
+| `CODEX_WALLPAPER_DEFER_PANEL=0` | Install the full panel with the first scene. |
+
 ## Playback
 
 | Source | Execution and delivery |

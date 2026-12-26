@@ -9,12 +9,13 @@ function inspectDocument(token,rendererId){
    ['IMG','VIDEO','CANVAS'].includes(content.tagName)));
  const host=window.__cwbPanelHost;
  let panel=false,placed=false,style=true,restored=false;
- if(host?.__cwbToken===token&&host.__cwbPlace&&host.__cwbRenderConfig&&window.__cwbReply){
+ const loading=host?.__cwbEntry?.pending;
+ if(host?.__cwbToken===token&&host.__cwbPlace&&(loading||host.__cwbRenderConfig&&window.__cwbReply)){
   const wasConnected=host.isConnected;
   try{host.__cwbPlace();}catch{return {renderer,panel:false,style:true};}
   placed=!wasConnected&&host.isConnected;
   panel=host.isConnected&&host===document.getElementById('codex-wallpaper-controls')&&
-   !!host.shadowRoot?.getElementById('toggle')&&!!host.shadowRoot.querySelector('dialog');
+   !!host.shadowRoot?.getElementById('toggle')&&(loading||!!host.shadowRoot.querySelector('dialog'));
  }
  if(renderer&&!state.disabled){
   let node=document.getElementById('codex-wallpaper-bridge-style');

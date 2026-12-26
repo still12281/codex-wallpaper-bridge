@@ -7,7 +7,7 @@ import {pathToFileURL,fileURLToPath} from 'node:url';
 import {createServer} from 'node:net';
 import assert from 'node:assert/strict';
 import {connectCdp} from '../src/cdp-client.mjs';
-import {installPanel} from '../src/wallpaper-panel.mjs';
+import {panelSource} from '../src/wallpaper-panel.mjs';
 import {installPanelWindow} from '../src/panel-window.mjs';
 import {libraryGroups} from '../src/library-model.mjs';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -39,7 +39,7 @@ try{
  },30000);}catch(error){throw Error(error.message+'; browser='+JSON.stringify({exitCode:browser.exitCode,error:browserError,targets:observedTargets,stderr:browserStderr}));}
  c=await connectCdp(target.webSocketDebuggerUrl);
  await until(()=>c.evaluate('document.readyState==="complete"&&!!document.getElementById("native-input")&&!!document.querySelector("[role=menubar]")'));
- await c.evaluate('window.__cwbLibraryGroups='+libraryGroups.toString()+';window.__cwbInstallPanelWindow='+installPanelWindow.toString()+';window.__fixtureConfig={library:[],selectedId:null,darkOverlay:.55,pauseOnBlur:true,visual:{theme:"dark"}};window.__codexWallpaperSend=raw=>{const message=JSON.parse(raw);window.__fixtureAction=message.action;if(message.action==="surface-rescan"){window.__fixtureScanReply=()=>window.__cwbReply(message.id,{ok:true,scan:{scanned:2,added:1},message:"已扫描 2 个页面，新增适配 1 处背景。"});return;}if(message.action==="appearance")Object.assign(window.__fixtureConfig,{darkOverlay:message.darkOverlay,pauseOnBlur:message.pauseOnBlur});queueMicrotask(()=>window.__cwbReply(message.id,{ok:true,config:window.__fixtureConfig}));};('+installPanel.toString()+')(window.__fixtureConfig,"fixture-token");true');
+ await c.evaluate('window.__cwbLibraryGroups='+libraryGroups.toString()+';window.__cwbInstallPanelWindow='+installPanelWindow.toString()+';window.__fixtureConfig={library:[],selectedId:null,darkOverlay:.55,pauseOnBlur:true,visual:{theme:"dark"}};window.__codexWallpaperSend=raw=>{const message=JSON.parse(raw);window.__fixtureAction=message.action;if(message.action==="surface-rescan"){window.__fixtureScanReply=()=>window.__cwbReply(message.id,{ok:true,scan:{scanned:2,added:1},message:"已扫描 2 个页面，新增适配 1 处背景。"});return;}if(message.action==="appearance")Object.assign(window.__fixtureConfig,{darkOverlay:message.darkOverlay,pauseOnBlur:message.pauseOnBlur});queueMicrotask(()=>window.__cwbReply(message.id,{ok:true,config:window.__fixtureConfig}));};('+panelSource()+')(window.__fixtureConfig,"fixture-token");true');
  const state=()=>c.evaluate('(()=>{const h=window.__cwbPanelHost,r=h.shadowRoot.getElementById("toggle").getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {...h.__cwbEntryState(),parent:h.parentElement.id,count:document.querySelectorAll("#codex-wallpaper-controls").length,x:r.x+r.width/2,y:r.y+r.height/2,hit:hit===h,hitTag:hit?.tagName,hitId:hit?.id,rect:{x:r.x,y:r.y,width:r.width,height:r.height},menuCount:document.querySelectorAll("[role=menubar]").length,readyState:document.readyState,viewport:{width:innerWidth,height:innerHeight}}})()');
  const assertVisible=async placement=>{let last;try{const value=await until(async()=>{last=await state();return last.visible&&last.hit&&last.placement===placement&&last;});assert.equal(value.count,1);return value;}catch(error){throw Error(error.message+'; expected='+placement+'; observed='+JSON.stringify(last));}};
  await assertVisible('menu');

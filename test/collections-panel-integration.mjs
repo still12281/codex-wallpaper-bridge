@@ -14,7 +14,7 @@ import {libraryGroups} from '../src/library-model.mjs';
 import {installPanelWindow} from '../src/panel-window.mjs';
 import {defaultSettings} from '../src/runtime-paths.mjs';
 import {createActions} from '../src/wallpaper-actions.mjs';
-import {installPanel} from '../src/wallpaper-panel.mjs';
+import {panelSource} from '../src/wallpaper-panel.mjs';
 
 const temp=await mkdtemp(path.join(os.tmpdir(),'cwb-collections-'));
 const html=path.join(temp,'shell.html');
@@ -72,7 +72,7 @@ try{
   window.__cwbRotationSource=((libraryGroups)=>(${rotationSource}))(window.__cwbLibraryGroups);
   window.__cwbInstallPanelWindow=${installPanelWindow};
   window.__cwbInstallFeatures=${installFeaturePanel};
-  (${installPanel})(${JSON.stringify(settings)},"test-token");
+  (${panelSource()})(${JSON.stringify(settings)},"test-token");
   window.host=document.getElementById('codex-wallpaper-controls');
   window.s=host.shadowRoot;
   window.$=id=>s.getElementById(id);

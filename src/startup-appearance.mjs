@@ -14,7 +14,7 @@ export function installStartupAppearance(palette,appUrl){
  sheet.insertRule('[data-composer-surface-variant]{--composer-editor-placeholder-opacity:1!important}',sheet.cssRules.length);
  let disposed=false;
  document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet];
- const state={dispose(){if(disposed)return;disposed=true;document.adoptedStyleSheets=document.adoptedStyleSheets.filter(s=>s!==sheet);if(window.__cwbStartupAppearance===state)delete window.__cwbStartupAppearance;}};
+ const state={dispose(){if(disposed)return;disposed=true;state.clearStill?.();document.adoptedStyleSheets=document.adoptedStyleSheets.filter(s=>s!==sheet);if(window.__cwbStartupAppearance===state)delete window.__cwbStartupAppearance;}};
  window.__cwbStartupAppearance=state;
  return true;
 }
@@ -31,6 +31,6 @@ export async function syncStartupAppearance(c,palette,appUrl){
 export async function clearStartupAppearance(c){
  try{
   if(c.startupPaletteScript)await c.call('Page.removeScriptToEvaluateOnNewDocument',{identifier:c.startupPaletteScript},undefined,500);
-  await c.call('Runtime.evaluate',{expression:'window.__cwbStartupAppearance?.dispose();true',returnByValue:true},undefined,500);
+  await c.call('Runtime.evaluate',{expression:'window.__cwbStartupMetrics?.dispose();window.__cwbStartupAppearance?.dispose();true',returnByValue:true},undefined,500);
  }catch{}finally{delete c.startupPaletteScript;delete c.startupPaletteKey;}
 }

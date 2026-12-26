@@ -1,7 +1,7 @@
 // Isolated headless DOM test for batch import selection, local multi-pick, saved management/pagination, and rotation batch approval.
 import {libraryGroups} from '../src/library-model.mjs';
 import {installPanelWindow} from '../src/panel-window.mjs';
-import {installPanel} from '../src/wallpaper-panel.mjs';
+import {panelSource} from '../src/wallpaper-panel.mjs';
 import {installFeaturePanel} from '../src/feature-panel.mjs';
 import {defaultSettings} from '../src/runtime-paths.mjs';
 import {upstreamRuntime} from '../src/upstream-adapters.mjs';
@@ -100,7 +100,7 @@ try{
    }
    queueMicrotask(()=>window.__cwbReply(q.id,reply));
   };
-  (${installPanel.toString()})(window.__testConfig,'test-token');
+  (${panelSource()})(window.__testConfig,'test-token');
   true;
  `);
 
