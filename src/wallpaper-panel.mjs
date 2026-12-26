@@ -328,6 +328,19 @@ export function installPanel(config,token){
   child.close('cancel');
  },true);
  host.__cwbRuntimeError=(text,title='实时壁纸已停止更新',modal=true)=>{message(text);if(modal||dialog.open)showError(title,text)};
+ // The saved selection stays visible in the hero. Only the affected
+ // window gets a separate, persistent notice with its actual background.
+ host.__cwbWindowFallback=value=>{
+  let note=$('cwb-window-fallback');
+  if(!value){note?.remove();return;}
+  if(!note){
+   note=document.createElement('div');note.id='cwb-window-fallback';
+   note.className='cwb-row-desc';note.setAttribute('role','status');
+   note.style.cssText='margin:0 0 12px;white-space:normal;overflow-wrap:anywhere';
+   $('cwb-saved-preview').before(note);
+  }
+  note.textContent='本窗口临时使用「'+value.name+'」。'+value.reason+'。已保留原选择，可用“一键恢复”重试。';
+ };
  host.__cwbCaptureStats=text=>{if(dialog.open){const output=s.getElementById('cwb-display-note');if(output)output.textContent=text}};
  for(const [key,label]of regions)$('sync-'+key).onchange=async()=>{const native=$('sync-'+key).checked;const r=await busy(()=>send({action:'surface-sync',region:key,enabled:!native}));$('surface-status').textContent=r?`${label.replace('保留原生底色','')}：${native?'已保留原生底色':'已跟随壁纸'}。`:'切换未完成，请查看下方错误提示。';};
  let processing=false,livePending=false,selectionUiRevision=0,desiredId=null;

@@ -84,8 +84,8 @@
     },
     {
       "path": "docs/ARCHITECTURE.md",
-      "utf8Bytes": 4561,
-      "sha256": "b4899de2a6ea05885a110297a374057ec208622f07f3e35064363d4896049f5d"
+      "utf8Bytes": 6222,
+      "sha256": "dbfd42787da2ff844f5bbdeb5ab6488056a945e200317ec32049f79f095af82e"
     },
     {
       "path": "docs/BROWSER-WEB-20261027.zh-CN.md",
@@ -433,8 +433,8 @@
     },
     {
       "path": "src/health-check.mjs",
-      "utf8Bytes": 18503,
-      "sha256": "e2572b9a152ac9c81e0ecf214fe7a21f28f744ff621e7951d771a13f5cb54a5d"
+      "utf8Bytes": 18768,
+      "sha256": "861d2560f766a80844b9ed0acd1c09724f81362b085d32555a33b5a0699eb569"
     },
     {
       "path": "src/import-jobs.mjs",
@@ -453,8 +453,8 @@
     },
     {
       "path": "src/library-preview.mjs",
-      "utf8Bytes": 5263,
-      "sha256": "e5bc3855ebecdb4f10f1f4322ffe6658f9c3cc42312cc0991fd3f6c1b1305250"
+      "utf8Bytes": 5420,
+      "sha256": "1c825a796d99d4b937d56e6eabefd5ecc39b47428c48a13ba99f7e33ee30571b"
     },
     {
       "path": "src/library-references.mjs",
@@ -463,8 +463,8 @@
     },
     {
       "path": "src/managed-files.mjs",
-      "utf8Bytes": 3402,
-      "sha256": "5d511c05bde812e7b1ccac3b465deeca23c740b5085ad444dedbd73d13704b8f"
+      "utf8Bytes": 4249,
+      "sha256": "08ab7fc806aae8d77d41a8a9e05b0d00a8a351ef48d9c92d20781432fdc88c4b"
     },
     {
       "path": "src/media-converter.mjs",
@@ -478,8 +478,8 @@
     },
     {
       "path": "src/media-power.mjs",
-      "utf8Bytes": 12724,
-      "sha256": "07ecaa9405b27d040edf7de2713040ca20e0ca11a5b103643cb3effc4b6b0d41"
+      "utf8Bytes": 12780,
+      "sha256": "94e5782796588767d246a296477f4206dc5145958379fbe55208e4a52d77ea5a"
     },
     {
       "path": "src/media-preflight.mjs",
@@ -505,6 +505,11 @@
       "path": "src/playback-metrics.mjs",
       "utf8Bytes": 2718,
       "sha256": "5cfd31874e01f12d0034e6b608d94acee0ee1c4ce954f28f4857380d3e647a89"
+    },
+    {
+      "path": "src/preview-reader.mjs",
+      "utf8Bytes": 2829,
+      "sha256": "79e2e547a5216e5df2a4c8cf1743b6893b6b352f7717a02c17f7f9cfb5b80620"
     },
     {
       "path": "src/realtime-h264.mjs",
@@ -543,8 +548,8 @@
     },
     {
       "path": "src/selection-coordinator.mjs",
-      "utf8Bytes": 5099,
-      "sha256": "ee4be16de9179b71ca0c220b10e07eb1a2945d09d0320198df4aa833c56394b5"
+      "utf8Bytes": 5206,
+      "sha256": "b7237535388390633b531fc7dffc79ce79793d34dfa8074f28bf884963a728f9"
     },
     {
       "path": "src/settings-store.mjs",
@@ -578,8 +583,8 @@
     },
     {
       "path": "src/video-cdp-host.mjs",
-      "utf8Bytes": 70843,
-      "sha256": "347aebe81c2a043accab604b1b78cb9d518e911f6ac54f60c073e06fa36b91d1"
+      "utf8Bytes": 75163,
+      "sha256": "1aa7348c85c6b235750ad715dbbae7eed348803e0263b740ba6ba332769067e1"
     },
     {
       "path": "src/wallpaper-actions.mjs",
@@ -593,8 +598,8 @@
     },
     {
       "path": "src/wallpaper-panel.mjs",
-      "utf8Bytes": 67081,
-      "sha256": "13fff61feedf9cad638b9d1b6f71ab78f25fc368db187d32a80a2c1666562e97"
+      "utf8Bytes": 67755,
+      "sha256": "ac66085db5fbc2ef44ba1055b11ec5cb83131917acfa6d6742a20b0e0a7e19f8"
     },
     {
       "path": "src/wallpaper-pointer.mjs",
@@ -613,8 +618,8 @@
     },
     {
       "path": "src/wallpaper-style.mjs",
-      "utf8Bytes": 42327,
-      "sha256": "6b8eeccd503f7857ad16f35c039798224ea5f97b341bf11d1907fd91b01b061e"
+      "utf8Bytes": 42369,
+      "sha256": "a2694bb46a067979154be1bf3a7c5934eb878fa7a5fba0f92076e4ea467825f7"
     },
     {
       "path": "src/wallpaper-widgets.mjs",
@@ -635,6 +640,16 @@
       "path": "src/webwallgl-source.mjs",
       "utf8Bytes": 2763,
       "sha256": "332e26a4a13bfaec8096f15d772e1fc84174e0b2fa717b9a3cf8649272a8d532"
+    },
+    {
+      "path": "src/window-fallback.mjs",
+      "utf8Bytes": 2513,
+      "sha256": "45c221a5b6decf90c74551fe348f48d893d585aec521dc669fbc0dcc58eb5158"
+    },
+    {
+      "path": "src/window-session.mjs",
+      "utf8Bytes": 2096,
+      "sha256": "f6e398dff34ddc82a310c0c2ed95660edd39cc2cc65a1ff207a516ced3e473f7"
     },
     {
       "path": "test/activate-client.test.mjs",
@@ -798,8 +813,8 @@
     },
     {
       "path": "test/health-check.test.mjs",
-      "utf8Bytes": 12474,
-      "sha256": "904c755eef7caef93f99917aed81387c9583c4648ff52cfbb927e5911ab3e58d"
+      "utf8Bytes": 12864,
+      "sha256": "1f1961a6c92b7125644224baf5f5240c42802e7112f7707eb83976f00cd28da4"
     },
     {
       "path": "test/host-handoff.ps1",
@@ -958,8 +973,8 @@
     },
     {
       "path": "test/recovery-host-integration.mjs",
-      "utf8Bytes": 9292,
-      "sha256": "87fb75529a126a0c19e73b1138b3d2dab0b1a9d90d0c6b3a3fd88ec25bf7e818"
+      "utf8Bytes": 3741,
+      "sha256": "62187852c9dda8970227f7693c715dbd55eb223fd7746f329a2b2af90e452152"
     },
     {
       "path": "test/release-images.test.mjs",
@@ -993,8 +1008,8 @@
     },
     {
       "path": "test/run-regression.mjs",
-      "utf8Bytes": 4182,
-      "sha256": "6ac0a144f821aa09ce8156206afcb4fdf73131d206eab14ec3cf2dc4e0738139"
+      "utf8Bytes": 4284,
+      "sha256": "d0770eee7ba81e8c32d6f9f509d92e34f58decfd83e98fb9400ef50c8f36c16b"
     },
     {
       "path": "test/runtime-status-integration.mjs",
@@ -1130,6 +1145,26 @@
       "path": "test/widgets.test.mjs",
       "utf8Bytes": 17575,
       "sha256": "51a65ef3d7658a9cd40d452d26c12b49ead48086c305e222b259b8feaf359c9b"
+    },
+    {
+      "path": "test/window-fallback-integration.mjs",
+      "utf8Bytes": 2048,
+      "sha256": "9db8b45510782fde90921aa0e1aa690123f1f3f274f3c73e53de5d6eb141f9c6"
+    },
+    {
+      "path": "test/window-host-fixture.mjs",
+      "utf8Bytes": 6725,
+      "sha256": "fb2b8178068083114c1c3acb9b771f4fffcae7d48089afcc39b833a1565a7f9c"
+    },
+    {
+      "path": "test/window-session-integration.mjs",
+      "utf8Bytes": 4508,
+      "sha256": "46c547669f47f92873bee215d8c530ec15cdd081608d0be38c79b3d2d776110b"
+    },
+    {
+      "path": "test/window-session.test.mjs",
+      "utf8Bytes": 4711,
+      "sha256": "4f1b9d17f5d86d8d1919a53012b8f222486fd1b252e40f1cc7c135dc2ab37a7f"
     },
     {
       "path": "tools/build-installer.ps1",

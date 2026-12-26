@@ -1,8 +1,8 @@
 import {normalizeAudioFps} from './system-media.mjs';
 // This function runs in the Codex page. Events replace a permanent CDP polling loop.
 export function installMediaActivity(token){
- if(window.__cwbMediaActivity?.token===token){window.__cwbMediaActivity.report();return;}
- window.__cwbMediaActivity?.dispose();let last='';
+ if(window.__cwbMediaActivity?.token===token&&typeof window.__cwbMediaActivity.report==='function'){window.__cwbMediaActivity.report();return;}
+ window.__cwbMediaActivity?.dispose?.();let last='';
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  let watched=false,scrolling=false,previous=null,settle;
  function stopScrolling(){

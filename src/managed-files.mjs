@@ -24,6 +24,25 @@ export async function checkCandidate(file,before){
  }finally{await handle.close();}
 }
 
+// Register before the first await, while the caller still owns the committed
+// entry. Cleanup waits outside the write lock and then revalidates the disk.
+// A queued preview acquires its lease only after checking the latest snapshot.
+const readers=new Set();
+export async function withManagedRead(root,entry,read){
+ let release;
+ const lease={root,entry,done:new Promise(resolve=>{release=resolve;})};
+ readers.add(lease);
+ try{return await read();}
+ finally{readers.delete(lease);release();}
+}
+async function waitForReaders(root,base,folder,files){
+ for(const lease of [...readers]){
+  if(lease.root!==root)continue;
+  const view=await libraryReferences(root,{library:[lease.entry]},base.realPath);
+  if(view.projects.size||files.some(file=>view.protects(folder,file.name)))await lease.done;
+ }
+}
+
 async function diskSettings(root){
  try{return await fs.readFile(path.join(root,'settings.json'),'utf8');}
  catch(error){if(error.code==='ENOENT')return null;throw error;}
@@ -45,6 +64,7 @@ export async function removeUnreferenced(root,settings,folder,candidates){
  const safe=candidates.filter(({name})=>!views.some(view=>view.protects(folder,name)));
  for(const {name,info} of safe)await checkCandidate(path.join(directory,name),info);
  if(!safe.length)return [];
+ await waitForReaders(root,base,folder,safe);
  const removed=[];
  // Bound each write section. A changed library or a replacement directory
  // invalidates the rest of the plan, also between chunks of a large delete.

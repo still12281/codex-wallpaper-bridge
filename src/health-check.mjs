@@ -167,10 +167,11 @@ function windows(settings,entry,targets,sessions){
  const mode=entry.displayTier==='static'?'media':entry.mode||'media';
  const title=mode==='webwallgl'?'GPU 场景':mode==='realtime'?'实时场景':entry.displayTier==='static'?'静态画面':entry.mime?.startsWith('image/')?'图片':'视频';
  let pending=0,hidden=0;
- const failed=[];
+ const failed=[],local=[];
  for(const t of targets){
   const c=sessions?.get(t.targetId);
   if(t.phase==='waiting-for-visible-page'||c?.waitingForVisible){hidden++;continue;}
+  if(t.localFallback&&t.installed&&(t.ready||t.disabled)&&!t.error){local.push(t);continue;}
   if(t.error||t.deliveryError||t.disabled||c?.captureBlocked||t.phase==='realtime-no-new-frames'){failed.push(t);continue;}
   if(!t.installed||!t.ready||sessions&&!c||t.mode==='realtime'&&!t.frames){pending++;continue;}
   const stale=c&&(c.activeKey!==key||c.installed===false||c.webPlayer&&c.webPlayer.entryId!==entry.id);
@@ -182,6 +183,7 @@ function windows(settings,entry,targets,sessions){
   const scope=detached===failed.length?'分离窗口':failed.every(t=>t.url==='app://-/index.html')?'主窗口':failed.length+' 个窗口';
   return error(prefix+'，'+scope+'渲染异常或与当前选择不一致。','reload');
  }
+ if(local.length)return warning(prefix+'，'+local.length+' 个窗口正在临时使用备用背景，原选择已保留。请在对应窗口重载。','reload');
  if(sessions&&sessions.size!==targets.length)return info('窗口数量发生变化，等待下一次采样。');
  if(hidden||pending)return info(prefix+(hidden?'，'+hidden+' 个后台窗口待显示后恢复':'')+(pending?'，'+pending+' 个待验证':'')+'。');
  return ok(prefix+'均已就绪。');

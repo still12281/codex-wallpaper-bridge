@@ -233,6 +233,7 @@ export function paintShell(config){
    for(const e of codeMarked)cleanCode(e);delete window.__cwbTranscriptPaint;
   }};
  }
+ window.__cwbTranscriptPaint.style=style;
  window.__cwbTranscriptPaint.codeEnabled=sync.code;window.__cwbTranscriptPaint.refresh(testedBuild);
  window.__cwbReading.refresh(config.reading?.mode==='auto',readingStyles);
  window.__cwbApplyWidgets?.(config)?.catch(error=>{if(window.__cwbWidgets)window.__cwbWidgets.status={phase:'unsupported',reason:error.message}});

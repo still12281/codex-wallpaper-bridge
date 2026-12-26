@@ -47,6 +47,16 @@ function rememberSelection(settings,entry,manual){
  return changed;
 }
 
+export function fallbackCandidates(settings){
+ const hidden=new Set(settings.hiddenWallpaperIds||[]);
+ const candidates=libraryGroups(settings.library,settings.selectedId)
+  .filter(group=>!group.entries.some(e=>[e.id,e.sourceKey,e.workshopId].some(key=>hidden.has(key))))
+  .flatMap(group=>group.entries.filter(isMedia));
+ const preferred=candidates.findIndex(e=>e.id===settings.realtimeFallbackId);
+ if(preferred>0)candidates.unshift(...candidates.splice(preferred,1));
+ return candidates;
+}
+
 export function createSelectionCoordinator({root,settings,store,apply,assertCurrent}){
  async function run(work){
   assertCurrent();
@@ -74,12 +84,7 @@ export function createSelectionCoordinator({root,settings,store,apply,assertCurr
    if(!alreadyShowing||changed)await save();
   }
   async function fallback(){
-   const hidden=new Set(settings.hiddenWallpaperIds||[]);
-   const candidates=libraryGroups(settings.library,settings.selectedId)
-    .filter(group=>!group.entries.some(e=>[e.id,e.sourceKey,e.workshopId].some(key=>hidden.has(key))))
-    .flatMap(group=>group.entries.filter(isMedia));
-   const preferred=candidates.findIndex(e=>e.id===settings.realtimeFallbackId);
-   if(preferred>0)candidates.unshift(...candidates.splice(preferred,1));
+   const candidates=fallbackCandidates(settings);
    const skipped=[];
    for(const entry of candidates){
     assertCurrent();

@@ -36,6 +36,14 @@ async function fixture(){
  return {root,settings,entry,target,status,options,session,check,install};
 }
 
+test('a temporary window shows a fixed local recovery warning without renderer details',async()=>{
+ const {target,check}=await fixture();
+ target.localFallback={name:secret,reason:secret};target.wallpaperId='video';delete target.mode;
+ const {windows}=await check();
+ assert.equal(windows.state,'warning');
+ assert.match(windows.detail,/临时/);assert.equal(windows.action,'reload');
+});
+
 // Late readiness belongs to the exact host, client, material and main page.
 test('a late first frame is merged on read without rewriting launch history',async()=>{
  const {root,status,target,check}=await fixture();

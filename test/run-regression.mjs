@@ -9,7 +9,7 @@ const unitFiles=(await readdir(import.meta.dirname)).filter(file=>file.endsWith(
 const tests={
  unit:[['node','--test','--test-concurrency=1',...unitFiles.map(file=>'test/'+file)],['node','tools/check-release.mjs']],
  ui:['panel-entry','panel-controls','batch-panel','storage-panel','preferences-panel','collections-panel','automatic-surfaces','theme-contrast','dot-reading','reading-mode','code-reading','style-invalidation'].map(integration),
- render:['integration.mjs','import-host-integration.mjs','direct-media-host-integration.mjs','lifetime-integration.mjs','rotation-host-integration.mjs','recovery-host-integration.mjs','runtime-status-integration.mjs',
+ render:['integration.mjs','import-host-integration.mjs','direct-media-host-integration.mjs','lifetime-integration.mjs','rotation-host-integration.mjs','recovery-host-integration.mjs','window-session-integration.mjs','window-fallback-integration.mjs','runtime-status-integration.mjs',
   'resource-cache-integration.mjs','webwallgl-integration.mjs','browser-web-integration.mjs'].map(file=>['node','test/'+file]),
  startup:[...['startup-priority','startup-transition'].map(integration),
   ...['clean-process','client-window','client-window-binding','launch-policy','process-snapshot','root-revalidation',
@@ -19,7 +19,7 @@ const tests={
   'update-runner','bridge-update-runner','remote-bootstrap','install-runtime'].map(powershell),
  audio:[['node','test/system-audio-integration.mjs']],
  recovery:[['node','--test','test/media-power.test.mjs','test/system-media.test.mjs'],
-  ...['lifetime','webwallgl','panel-controls'].map(integration),powershell('entry-window-dispatch')],
+  ...['lifetime','webwallgl','panel-controls','window-session','window-fallback'].map(integration),powershell('entry-window-dispatch')],
  desktop:[['node','test/foreground-interaction.mjs']],
  performance:[['node','test/foreground-interaction.mjs','--performance']]
 };
