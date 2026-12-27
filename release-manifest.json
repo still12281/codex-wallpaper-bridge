@@ -24,8 +24,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "utf8Bytes": 35817,
-      "sha256": "c9f3382661ab16c70a49c7deb38ddfa290537445dec40b6e9eb04d562b121858"
+      "utf8Bytes": 37097,
+      "sha256": "a6009fd1d1ae3e0ae6b17baff5ef21cc35b935a3db7395a7cc8858455a5fb345"
     },
     {
       "path": "CONTRIBUTING.md",
@@ -49,13 +49,13 @@
     },
     {
       "path": "README.en.md",
-      "utf8Bytes": 25039,
-      "sha256": "34758b7c3f0bb09847a8de48d623c5511024c02a7d49e26ca91dea84d75f13db"
+      "utf8Bytes": 24496,
+      "sha256": "59973ac76bc095294c6fa0a6904ccdb06591f4a95f3b7feb10ebac582a3bc158"
     },
     {
       "path": "README.md",
-      "utf8Bytes": 22622,
-      "sha256": "b9a40a7a022531c8df0cf4e8411261b3e5e63445d33d2312fefcf18c4ef52b2d"
+      "utf8Bytes": 22315,
+      "sha256": "133b2f690af36d54d18bbc7cf195b24189919a62ce0c8147e3391f06f34c49ce"
     },
     {
       "path": "README.zh-CN.md",
@@ -125,7 +125,7 @@
     {
       "path": "docs/INSTALL.zh-CN.md",
       "utf8Bytes": 18475,
-      "sha256": "ffb7e523c741af3bf95c8fad54139cafe0dca537c96901511ce8124dd420d422"
+      "sha256": "7a0c551cf04ad27abb34945c3b490c93b3379a45397145799a26490d7a8818f9"
     },
     {
       "path": "docs/LARGE-MEDIA-20261027.zh-CN.md",
@@ -344,7 +344,7 @@
     {
       "path": "package.json",
       "utf8Bytes": 1061,
-      "sha256": "f7c1b90485a8c32a0324084bd11ebb29dba9dc2b2e366b76feb5e125c602d996"
+      "sha256": "b02d6528ec1a630e5007a93fa0d05610caab25d787be5a8fc77145136c6fb728"
     },
     {
       "path": "settings.example.json",
@@ -1153,8 +1153,8 @@
     },
     {
       "path": "test/update-runner.ps1",
-      "utf8Bytes": 8261,
-      "sha256": "3f1ee086e561d290a536c1d0a0a003ea74f85bfbac52f805d7cd386272338219"
+      "utf8Bytes": 8779,
+      "sha256": "5ede7ebf921b785f9ac6ed6ba52e62ba2fdbc3fd4d405627b42bce9cc53e16f9"
     },
     {
       "path": "test/wallpaper-preferences.test.mjs",
@@ -1254,7 +1254,7 @@
     {
       "path": "tools/prepare-media-bridge.mjs",
       "utf8Bytes": 1844,
-      "sha256": "b2f59e31e20fc61f84e228db7d7490c2ac9fba388a7a282b75a6109252bd7c6e"
+      "sha256": "0e4685e42a1a152300b2ec2bc223fd9dbae3c08c519d2321256550abcc1f28f6"
     },
     {
       "path": "tools/prepare-webwallgl.mjs",

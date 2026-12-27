@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.0
+
+### Wallpaper groups and reading mode
+
+- Star your favorite wallpapers, find recent picks and choose a group for automatic rotation.
+- Save appearance, reading and audio spectrum settings for each wallpaper. They come back when you switch back.
+- Adjust the backdrop behind long replies, code, formulas, Dot messages, the composer and menus. Press `Ctrl + Alt + Shift + R` to toggle reading mode temporarily.
+
+### Library and playback
+
+- If you move a photo or video, select **重新定位** in its preview and pick the file at its new location.
+- Check disk usage and see how much space the conversion cache takes up.
+- Open **健康检查** to check playback, audio, source files and startup. From there you can reload the wallpaper or reconnect audio.
+
+### Startup and fixes
+
+- Prepare WebGL scenes while Codex opens and show a saved background until the scene is ready.
+- Restore the original Codex window from the tray and reconnect wallpaper playback after sleep.
+- Keep the latest Dot message visible as the composer grows. If you scroll up to read earlier messages, Dot keeps your place.
+- Check for newer settings before saving changes from another window.
+- Verify installed files and keep the previous launcher available if a Windows upgrade is interrupted.
+
 ## 0.5.0
 
 ### Highlights

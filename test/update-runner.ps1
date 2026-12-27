@@ -16,6 +16,12 @@ function Get-WinEvent {
 function Get-WallpaperCodexInstalls {
   [pscustomobject]@{PackageFamilyName='OpenAI.Codex_2p2nqsd0c76g0';SignatureKind='Store';Version='26.2.2.2';PackageFullName='OpenAI.Codex_26.2.2.2_x64__2p2nqsd0c76g0';PackageRoot=(Split-Path -Parent (Split-Path -Parent $script:fixturePath));Executable=$script:fixturePath}
 }
+function Get-AppxPackage {
+  [CmdletBinding()]param([string]$Name)
+  if($Name -ne 'OpenAI.Codex'){throw 'Unexpected package query'}
+  $install=Get-WallpaperCodexInstalls
+  [pscustomobject]@{InstallLocation=$install.PackageRoot;PackageFamilyName=$install.PackageFamilyName;SignatureKind=$install.SignatureKind;IsDevelopmentMode=$false}
+}
 function Get-WallpaperVerifiedEndpointForAnyRegistered {
   if($env:CWB_UPDATE_CASE -in @('reattach','healthy')){[pscustomobject]@{Port=9335;Identity=[pscustomobject]@{BrowserId='generated-browser'};Codex=(Get-WallpaperRegisteredCodex)}}
 }

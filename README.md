@@ -4,7 +4,7 @@
 
 **为 Windows 版 Codex 桌面客户端添加静态与动态壁纸、Wallpaper Engine 场景及界面毛玻璃主题**
 
-**正式版 v0.5.0** · Windows 10 / 11 x64 · MIT 许可 · [下载安装程序 Setup.exe](https://github.com/still12281/codex-wallpaper-bridge/releases/download/v0.5.0/CodexWallpaperBridge-0.5.0-Setup.exe) · [Release 页面](https://github.com/still12281/codex-wallpaper-bridge/releases/latest) · [更新记录](CHANGELOG.md) · [English](README.en.md)
+**正式版 v0.6.0** · Windows 10 / 11 x64 · MIT 许可 · [下载安装程序 Setup.exe](https://github.com/still12281/codex-wallpaper-bridge/releases/download/v0.6.0/CodexWallpaperBridge-0.6.0-Setup.exe) · [Release 页面](https://github.com/still12281/codex-wallpaper-bridge/releases/latest) · [更新记录](CHANGELOG.md) · [English](README.en.md)
 
 [效果展示](#效果展示) · [核心能力](#核心能力) · [快速安装](#快速安装) · [首次使用](#首次使用) · [配置与渲染](#配置与渲染) · [更新与恢复](#更新与恢复) · [相关文档](#相关文档)
 
@@ -20,10 +20,10 @@
 
 ---
 
-> **v0.5.0 更新速览**（完整变更见 [CHANGELOG.md](CHANGELOG.md)）
-> - **外部原片直读**：兼容规格的本机图片与 MP4（含带音轨 MP4 静音播放）直接引用原路径，不重复复制文件到 `media/`；超规或不兼容编码按 `1280 / 24 FPS` 转码，配套已登记路径安全围栏、缺失原文件保底与轮播自动跳过、外部引用备份恢复。
-> - **批量导入与库管理**：新增本机多选导入与壁纸库批量勾选（单次最多 100 项）、已保存壁纸搜索 / 分页 / 批量删除与一键清空，以及轮播待确认实时壁纸批量授权。
-> - **多档画质与变体管理**：五标签控制面板支持 **2K（2560 / 30 FPS）** 与 **4K（3840×2160）** 显示档位，切换档位时按需重生成播放副本并清理旧变体，沿用实时壁纸首次运行确认机制。
+> **v0.6.0 更新速览**（完整变更见 [CHANGELOG.md](CHANGELOG.md)）
+> - 点星标收藏常用壁纸，在「最近使用」里找回刚换过的那张。想让几张壁纸轮流播放，把它们放进同一组，再选这组作为轮播来源。
+> - 在「阅读与偏好」里选「此壁纸单独设置」，切回这张壁纸时就会沿用上次的外观、阅读和频谱设置。
+> - 长回复、代码和公式看不清时，按 `Ctrl + Alt + Shift + R` 临时开启阅读模式。Dot 气泡、输入框和菜单的底色也能单独调。
 
 ## 效果展示
 
@@ -104,7 +104,7 @@
 
 ### 方式一：EXE 安装向导（推荐）
 
-1. 下载 **[CodexWallpaperBridge-0.5.0-Setup.exe](https://github.com/still12281/codex-wallpaper-bridge/releases/download/v0.5.0/CodexWallpaperBridge-0.5.0-Setup.exe)**（附同目录 `.exe.sha256` 可核对完整性），双击启动简体中文 / 英文安装向导。
+1. 下载 **[CodexWallpaperBridge-0.6.0-Setup.exe](https://github.com/still12281/codex-wallpaper-bridge/releases/download/v0.6.0/CodexWallpaperBridge-0.6.0-Setup.exe)**（附同目录 `.exe.sha256` 可核对完整性），双击启动简体中文 / 英文安装向导。
 2. 确认程序目录（默认 `%LOCALAPPDATA%\Programs\CodexWallpaperBridge`）与壁纸数据目录（默认 `%LOCALAPPDATA%\CodexWallpaperBridge`）。从旧版 ZIP 升级时，将数据目录指向原壁纸库即可保留已有壁纸与配置。
 3. 按需选择快捷方式模式、更新后自动恢复与开机登录启动，以及可选的本地媒体导入 / 原版采集组件，等待安装完成。
 4. **保存当前工作并正常退出 Codex**，再从所选壁纸入口重新打开（安装器不会自动关闭正在运行的客户端）。后续可在 Windows「已安装的应用」中卸载程序，个人壁纸数据目录默认保留。
@@ -116,10 +116,10 @@
 打开 Windows PowerShell 或 PowerShell 7，执行：
 
 ```powershell
-irm 'https://github.com/still12281/codex-wallpaper-bridge/releases/download/v0.5.0/install.ps1' | iex
+irm 'https://github.com/still12281/codex-wallpaper-bridge/releases/download/v0.6.0/install.ps1' | iex
 ```
 
-脚本会自动下载固定版本 `v0.5.0` 归档、校验内置 SHA-256 摘要、解压并启动安装流程（无需预先安装 Git 或手动下载压缩包）。安装完成后同样保存工作、正常退出原 Codex，再从所选壁纸入口打开。
+脚本会自动下载固定版本 `v0.6.0` 归档、校验内置 SHA-256 摘要、解压并启动安装流程（无需预先安装 Git 或手动下载压缩包）。安装完成后同样保存工作、正常退出原 Codex，再从所选壁纸入口打开。
 
 <details>
 <summary><b>方式三：ZIP 手动部署与安装器行为说明</b></summary>

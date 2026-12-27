@@ -4,7 +4,7 @@
 
 **Static & animated wallpapers, Wallpaper Engine scenes, and glassmorphic UI theming for the Windows Codex desktop app**
 
-**Stable v0.5.0** · Windows 10 / 11 x64 · MIT License · [Download Setup.exe](https://github.com/still12281/codex-wallpaper-bridge/releases/download/v0.5.0/CodexWallpaperBridge-0.5.0-Setup.exe) · [Release Page](https://github.com/still12281/codex-wallpaper-bridge/releases/latest) · [Changelog](CHANGELOG.md) · [简体中文](README.md)
+**Stable v0.6.0** · Windows 10 / 11 x64 · MIT License · [Download Setup.exe](https://github.com/still12281/codex-wallpaper-bridge/releases/download/v0.6.0/CodexWallpaperBridge-0.6.0-Setup.exe) · [Release Page](https://github.com/still12281/codex-wallpaper-bridge/releases/latest) · [Changelog](CHANGELOG.md) · [简体中文](README.md)
 
 [Screenshots](#screenshots) · [Features](#features) · [Installation](#installation) · [Quick Start](#quick-start) · [Configuration and Rendering](#configuration-and-rendering) · [Updates and Recovery](#updates-and-recovery) · [Documentation](#documentation)
 
@@ -20,10 +20,10 @@
 
 ---
 
-> **v0.5.0 Release Highlights** — see [CHANGELOG.md](CHANGELOG.md) for the full change history
-> - **Direct External Media Playback**: Compatible local images and MP4 videos (including audio MP4s played muted via `<video muted>`) play directly from registered source paths without duplicating bytes into `media/`; oversized or incompatible formats continue to transcode at `1280 / 24 FPS`, backed by a registered-path security fence, missing-source fallback and rotation skipping, and external-reference backup/restore.
-> - **Batch Import & Library Management**: Adds native multi-file local import and catalog batch selection (up to 100 items per batch), saved-library search / pagination / batch delete and clear-all, and batch rotation approval for pending live wallpapers.
-> - **Multi-Tier Display & Variant Cleanup**: Five-tab System Settings panel with **2K (2560 / 30 FPS)** and **4K (3840×2160)** display tiers, on-demand tier regeneration with variant cleanup, and first-run live-wallpaper confirmation.
+> **v0.6.0 Release Highlights** — see [CHANGELOG.md](CHANGELOG.md) for the full change history
+> - Star your favorite wallpapers, find recent picks and choose a group for automatic rotation.
+> - Save appearance, reading and audio spectrum settings for each wallpaper. They come back when you switch back.
+> - Adjust the backdrop behind long replies, code, formulas, Dot messages, the composer and menus. Press `Ctrl + Alt + Shift + R` to toggle reading mode temporarily.
 
 ## Screenshots
 
@@ -104,7 +104,7 @@ All 9 captures below are **actual v0.4.1 desktop captures** taken on an empty ne
 
 ### Option 1: EXE Installer (Recommended)
 
-1. Download **[CodexWallpaperBridge-0.5.0-Setup.exe](https://github.com/still12281/codex-wallpaper-bridge/releases/download/v0.5.0/CodexWallpaperBridge-0.5.0-Setup.exe)** (verify integrity with the matching `.exe.sha256` asset) and launch the English / Simplified Chinese setup wizard.
+1. Download **[CodexWallpaperBridge-0.6.0-Setup.exe](https://github.com/still12281/codex-wallpaper-bridge/releases/download/v0.6.0/CodexWallpaperBridge-0.6.0-Setup.exe)** (verify integrity with the matching `.exe.sha256` asset) and launch the English / Simplified Chinese setup wizard.
 2. Choose the program folder (default `%LOCALAPPDATA%\Programs\CodexWallpaperBridge`) and wallpaper data folder (default `%LOCALAPPDATA%\CodexWallpaperBridge`). When upgrading from a previous ZIP setup, point the data folder to your existing wallpaper library.
 3. Select shortcut mode, post-update recovery, login startup, and optional local-import or native-capture components, then wait for setup to complete.
 4. **Save your work and exit Codex normally**, then launch Codex from your chosen wallpaper entry (the installer never force-closes a running client). You can uninstall the program later via Windows **Installed apps** while keeping your wallpaper library and settings.
@@ -116,10 +116,10 @@ All 9 captures below are **actual v0.4.1 desktop captures** taken on an empty ne
 Run the following in Windows PowerShell or PowerShell 7:
 
 ```powershell
-irm 'https://github.com/still12281/codex-wallpaper-bridge/releases/download/v0.5.0/install.ps1' | iex
+irm 'https://github.com/still12281/codex-wallpaper-bridge/releases/download/v0.6.0/install.ps1' | iex
 ```
 
-This downloads the pinned **v0.5.0** release archive, verifies its SHA-256 digest, extracts it, and runs the installer—no Git or manual ZIP download required. Afterward, save work, exit ordinary Codex normally, and open the selected wallpaper entry.
+This downloads the pinned **v0.6.0** release archive, verifies its SHA-256 digest, extracts it, and runs the installer—no Git or manual ZIP download required. Afterward, save work, exit ordinary Codex normally, and open the selected wallpaper entry.
 
 <details>
 <summary><b>Option 3: Manual ZIP Deployment & Shortcut Modes</b></summary>
