@@ -75,7 +75,10 @@ foreach($case in $Cases){
       $stdout=$child.StandardOutput.ReadToEndAsync();$stderr=$child.StandardError.ReadToEndAsync()
       if(-not $child.WaitForExit(30000)){throw 'Generated update runner timed out'}
       $expectedExit=0
-      if($child.ExitCode -ne $expectedExit){throw "Runner $case/$run exit=$($child.ExitCode): $($stdout.Result) $($stderr.Result)"}
+      if($child.ExitCode -ne $expectedExit){
+        $failure=Get-Content -LiteralPath (Join-Path $data 'update-reconnect.json') -Raw | ConvertFrom-Json
+        throw "Runner $case/$run exit=$($child.ExitCode) phase=$($failure.phase) error=$($failure.error): $($stdout.Result) $($stderr.Result)"
+      }
     }finally{$child.Dispose()}
   }
   $state=Get-Content -LiteralPath (Join-Path $data 'update-reconnect.json') -Raw|ConvertFrom-Json
